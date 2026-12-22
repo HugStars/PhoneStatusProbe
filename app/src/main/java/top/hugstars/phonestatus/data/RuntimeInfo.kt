@@ -17,6 +17,8 @@ import java.util.Locale
  * @property systemAvailBytes 设备可用内存字节数
  * @property systemTotalBytes 设备总内存字节数
  * @property processUptimeMs 当前进程已运行时长（毫秒）
+ * @property javaHeapUsedBytes Java 堆已用字节数
+ * @property javaHeapMaxBytes Java 堆最大可分配字节数
  * @property sampledAt 采样时间戳
  */
 data class RuntimeSnapshot(
@@ -27,6 +29,8 @@ data class RuntimeSnapshot(
     val systemAvailBytes: Long = 0L,
     val systemTotalBytes: Long = 0L,
     val processUptimeMs: Long = 0L,
+    val javaHeapUsedBytes: Long = 0L,
+    val javaHeapMaxBytes: Long = 0L,
     val sampledAt: Long = 0L
 )
 
@@ -47,12 +51,15 @@ object RuntimeInfoSampler {
         runCatching {
             app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(systemInfo)
         }
-        val startedAt = runCatching { Process.getStartUptimeMillis() }.getOrDefault(0L)
+        val startedAt = runCatching { Process.getStartElapsedRealtime() }.getOrDefault(0L)
         val uptime = if (startedAt > 0L) {
             (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
         } else {
             0L
         }
+        val runtime = Runtime.getRuntime()
+        val javaUsed = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
+        val javaMax = runtime.maxMemory().coerceAtLeast(0L)
         return RuntimeSnapshot(
             totalPssKb = memoryInfo.totalPss,
             javaHeapKb = memoryInfo.dalvikPss,
@@ -61,6 +68,8 @@ object RuntimeInfoSampler {
             systemAvailBytes = systemInfo.availMem,
             systemTotalBytes = systemInfo.totalMem,
             processUptimeMs = uptime,
+            javaHeapUsedBytes = javaUsed,
+            javaHeapMaxBytes = javaMax,
             sampledAt = System.currentTimeMillis()
         )
     }

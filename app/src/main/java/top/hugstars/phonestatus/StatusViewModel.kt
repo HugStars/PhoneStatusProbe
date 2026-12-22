@@ -102,6 +102,19 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** 触发一次 Java 堆回收并刷新运行信息 */
+    fun releaseMemory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                Runtime.getRuntime().gc()
+                System.runFinalization()
+                Thread.sleep(150L)
+            }
+            _runtime.value = RuntimeInfoSampler.sample(app)
+            _messages.tryEmit("已触发内存回收并刷新")
+        }
+    }
+
     /**
      * 仅预览当前开启的采集项，不上传
      */
@@ -206,6 +219,17 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         refreshSystemState()
         _messages.tryEmit("上传设置已保存")
         return null
+    }
+
+    /**
+     * 设置锁屏后仅上传一次，并持久化
+     * @param enabled 是否开启
+     */
+    fun setLockScreenUploadOnce(enabled: Boolean) {
+        configStore.update { it.copy(lockScreenUploadOnce = enabled) }
+        _messages.tryEmit(
+            if (enabled) "已开启锁屏仅上传一次，亮屏后恢复定时上传" else "已关闭锁屏仅上传一次"
+        )
     }
 
     /**

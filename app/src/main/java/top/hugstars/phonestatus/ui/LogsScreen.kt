@@ -206,7 +206,7 @@ private fun LogsEmptyCard() {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "点击首页的「立即上传」或开启自动采集后，记录会显示在这里",
+                text = "点击状态页的「手动上传」或开启自动采集后，记录会显示在这里",
                 color = colors.textSecondary,
                 fontSize = 12.sp,
                 lineHeight = 18.sp

@@ -46,6 +46,7 @@ enum class ThemeMode(val key: String, val label: String) {
  * @property timeoutSeconds HTTP 请求超时（秒）
  * @property hideFromRecents 是否在最近任务中隐藏
  * @property hideLauncherIcon 是否隐藏桌面图标
+ * @property lockScreenUploadOnce 锁屏后仅允许一次定时上传，等待亮屏后恢复
  * @property themeMode 外观主题模式
  * @property enabledItems 已开启的采集项
  */
@@ -57,6 +58,7 @@ data class AppConfig(
     val timeoutSeconds: Int = 10,
     val hideFromRecents: Boolean = false,
     val hideLauncherIcon: Boolean = false,
+    val lockScreenUploadOnce: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val enabledItems: Set<CollectItem> = CollectItem.values().toSet()
 ) {

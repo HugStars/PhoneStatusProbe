@@ -43,6 +43,7 @@ class ConfigStore(context: Context) {
             timeoutSeconds = prefs.getInt(KEY_TIMEOUT, 10).coerceIn(1, 120),
             hideFromRecents = prefs.getBoolean(KEY_HIDE_RECENTS, false),
             hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false),
+            lockScreenUploadOnce = prefs.getBoolean(KEY_LOCK_SCREEN_UPLOAD_ONCE, false),
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null)),
             enabledItems = enabled
         ).normalized()
@@ -61,6 +62,7 @@ class ConfigStore(context: Context) {
             .putInt(KEY_TIMEOUT, config.timeoutSeconds)
             .putBoolean(KEY_HIDE_RECENTS, config.hideFromRecents)
             .putBoolean(KEY_HIDE_LAUNCHER_ICON, config.hideLauncherIcon)
+            .putBoolean(KEY_LOCK_SCREEN_UPLOAD_ONCE, config.lockScreenUploadOnce)
             .putString(KEY_THEME_MODE, config.themeMode.key)
             .apply {
                 CollectItem.values().forEach { item ->
@@ -79,6 +81,7 @@ class ConfigStore(context: Context) {
         const val KEY_TIMEOUT = "timeout_seconds"
         const val KEY_HIDE_RECENTS = "hide_from_recents"
         const val KEY_HIDE_LAUNCHER_ICON = "hide_launcher_icon"
+        const val KEY_LOCK_SCREEN_UPLOAD_ONCE = "lock_screen_upload_once"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_ITEM_PREFIX = "item_"
     }

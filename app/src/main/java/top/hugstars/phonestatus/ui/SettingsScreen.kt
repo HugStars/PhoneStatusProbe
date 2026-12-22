@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.LocationOn
@@ -68,6 +69,7 @@ fun SettingsScreen(
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
     onAddQuickTile: () -> Unit,
+    onLockScreenUploadOnceChange: (Boolean) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onRequestLocationPermissions: () -> Unit,
     onRequestPhonePermission: () -> Unit,
@@ -105,6 +107,7 @@ fun SettingsScreen(
                     onHideRecentsChange = onHideRecentsChange,
                     onHideLauncherIconChange = onHideLauncherIconChange,
                     onAddQuickTile = onAddQuickTile,
+                    onLockScreenUploadOnceChange = onLockScreenUploadOnceChange,
                     onRequestHideLauncherConfirm = { confirmHideLauncherIcon = true }
                 )
             }
@@ -284,6 +287,7 @@ private fun RunSettingsCard(
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
     onAddQuickTile: () -> Unit,
+    onLockScreenUploadOnceChange: (Boolean) -> Unit,
     onRequestHideLauncherConfirm: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -313,6 +317,15 @@ private fun RunSettingsCard(
                     onHideLauncherIconChange(false)
                 }
             }
+        )
+        WashDivider()
+        SettingSwitchRow(
+            icon = Icons.Outlined.Bedtime,
+            tint = colors.accentText,
+            title = "锁屏后仅上传一次",
+            detail = "息屏后只执行一次定时上传，之后等待亮屏恢复；手动上传不受影响",
+            checked = config.lockScreenUploadOnce,
+            onCheckedChange = onLockScreenUploadOnceChange
         )
         WashDivider()
         SettingActionRow(

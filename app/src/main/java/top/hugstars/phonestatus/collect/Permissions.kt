@@ -14,6 +14,7 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 
 /**
  * 当前权限与系统能力快照
@@ -168,6 +169,8 @@ object Permissions {
             available = true,
             heartRateGranted = granted.contains(
                 HealthPermission.getReadPermission(HeartRateRecord::class)
+            ) || granted.contains(
+                HealthPermission.getReadPermission(RestingHeartRateRecord::class)
             ),
             backgroundSupported = backgroundSupported,
             backgroundGranted = granted.contains(

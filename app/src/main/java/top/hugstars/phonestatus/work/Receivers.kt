@@ -19,6 +19,11 @@ class CollectAlarmReceiver : BroadcastReceiver() {
         AppGraph.init(context)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                val config = AppGraph.configStore.state.value
+                if (LockUploadGate.shouldSkip(context, config.lockScreenUploadOnce)) {
+                    // 锁屏期间已经上传过一次，等待亮屏后再恢复
+                    return@launch
+                }
                 val result = runCatching { AppGraph.uploadManager.runUpload("schedule") }
                 val outcome = result.getOrNull()
                 val success = outcome?.success ?: false

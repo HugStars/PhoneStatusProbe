@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +44,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,11 +54,13 @@ import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.ui.BottomNav
 import top.hugstars.phonestatus.ui.DashboardScreen
+import top.hugstars.phonestatus.ui.LocalWashBackdrop
 import top.hugstars.phonestatus.ui.LogsScreen
 import top.hugstars.phonestatus.ui.MainTab
 import top.hugstars.phonestatus.ui.PhoneStatusTheme
 import top.hugstars.phonestatus.ui.RuntimeScreen
 import top.hugstars.phonestatus.ui.SettingsScreen
+import top.hugstars.phonestatus.ui.WashBackdropState
 import top.hugstars.phonestatus.ui.WashCanvas
 
 /**
@@ -79,11 +84,11 @@ class MainActivity : ComponentActivity() {
             val permissions by vm.permissions.collectAsStateWithLifecycle()
             val previews by vm.previews.collectAsStateWithLifecycle()
             val previewIssues by vm.previewIssues.collectAsStateWithLifecycle()
-            val previewUpdatedAt by vm.previewUpdatedAt.collectAsStateWithLifecycle()
             val refreshing by vm.refreshing.collectAsStateWithLifecycle()
             val busy by vm.busy.collectAsStateWithLifecycle()
             val nextAlarmAt by vm.nextAlarmAt.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
+            val washBackdrop = remember { WashBackdropState() }
             val context = LocalContext.current
             val darkTheme = when (config.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -110,10 +115,12 @@ class MainActivity : ComponentActivity() {
                 vm.refreshSystemState()
                 vm.refreshPreview()
                 val heartRead = HealthPermission.getReadPermission(HeartRateRecord::class)
+                val restingRead = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+                val heartGranted = granted.contains(heartRead) || granted.contains(restingRead)
                 val backgroundGranted = !permissions.healthConnectBackgroundSupported ||
                     granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
                 when {
-                    !granted.contains(heartRead) -> vm.showMessage("未授权心率读取")
+                    !heartGranted -> vm.showMessage("未授权心率读取")
                     backgroundGranted -> vm.showMessage("Health Connect 心率与后台读取权限已更新")
                     else -> vm.showMessage("已授权心率，后台读取权限未开启")
                 }
@@ -205,6 +212,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val permissionSet = buildSet {
                         add(HealthPermission.getReadPermission(HeartRateRecord::class))
+                        add(HealthPermission.getReadPermission(RestingHeartRateRecord::class))
                         if (permissions.healthConnectBackgroundSupported) {
                             add(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
                         }
@@ -270,78 +278,80 @@ class MainActivity : ComponentActivity() {
             val onAddQuickTile = { QuickTileHelper.requestAddTile(this@MainActivity) }
 
             PhoneStatusTheme(darkTheme = darkTheme) {
-                WashCanvas {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            AnimatedContent(
-                                targetState = tab,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                                label = "main_tab"
-                            ) { current ->
-                                when (current) {
-                                    MainTab.DASHBOARD -> DashboardScreen(
-                                        config = config,
-                                        previews = previews,
-                                        previewIssues = previewIssues,
-                                        permissions = permissions,
-                                        history = history,
-                                        nextAlarmAt = nextAlarmAt,
-                                        busy = busy,
-                                        refreshing = refreshing,
-                                        previewUpdatedAt = previewUpdatedAt,
-                                        onAutoToggle = vm::setAutoCollectEnabled,
-                                        onItemToggle = onItemToggle,
-                                        onUploadNow = vm::uploadNow,
-                                        onRefresh = {
-                                            vm.refreshSystemState()
-                                            vm.refreshRuntimeInfo()
-                                            vm.refreshPreview()
-                                            vm.showMessage("正在刷新采集预览（不会上传）")
-                                        },
-                                        onCycleTheme = vm::cycleThemeMode,
-                                        onOpenPermissions = { tab = MainTab.SETTINGS },
-                                        onOpenLogs = { tab = MainTab.LOGS },
-                                        onOpenSettings = { tab = MainTab.SETTINGS }
-                                    )
-                                    MainTab.LOGS -> LogsScreen(
-                                        history = history,
-                                        onClearLogs = vm::clearLogs
-                                    )
-                                    MainTab.RUNTIME -> RuntimeScreen(
-                                        runtime = runtime,
-                                        wakeup = wakeup,
-                                        nextAlarmAt = nextAlarmAt,
-                                        onRefresh = vm::refreshRuntimeInfo
-                                    )
-                                    MainTab.SETTINGS -> SettingsScreen(
-                                        config = config,
-                                        permissions = permissions,
-                                        nextAlarmAt = nextAlarmAt,
-                                        onSaveUploadSettings = vm::saveUploadSettings,
-                                        onHideRecentsChange = vm::setHideFromRecents,
-                                        onHideLauncherIconChange = onHideLauncherIconChange,
-                                        onAddQuickTile = onAddQuickTile,
-                                        onThemeModeChange = vm::setThemeMode,
-                                        onRequestLocationPermissions = requestLocation,
-                                        onRequestPhonePermission = requestPhone,
-                                        onRequestBluetoothPermission = requestBluetooth,
-                                        onOpenNotificationAccess = openNotificationAccess,
-                                        onRequestHealthConnect = requestHealth,
-                                        onOpenBackgroundLocationSettings = openBackgroundLocation,
-                                        onOpenExactAlarmSettings = openExactAlarm,
-                                        onRequestIgnoreBatteryOptimization = requestIgnoreBattery
-                                    )
+                CompositionLocalProvider(LocalWashBackdrop provides washBackdrop) {
+                    WashCanvas {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                AnimatedContent(
+                                    targetState = tab,
+                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                    label = "main_tab"
+                                ) { current ->
+                                    when (current) {
+                                        MainTab.DASHBOARD -> DashboardScreen(
+                                            config = config,
+                                            previews = previews,
+                                            previewIssues = previewIssues,
+                                            permissions = permissions,
+                                            history = history,
+                                            nextAlarmAt = nextAlarmAt,
+                                            busy = busy,
+                                            refreshing = refreshing,
+                                            onAutoToggle = vm::setAutoCollectEnabled,
+                                            onItemToggle = onItemToggle,
+                                            onUploadNow = vm::uploadNow,
+                                            onRefresh = {
+                                                vm.refreshSystemState()
+                                                vm.refreshRuntimeInfo()
+                                                vm.refreshPreview()
+                                                vm.showMessage("正在刷新采集预览…")
+                                            },
+                                            onCycleTheme = vm::cycleThemeMode,
+                                            onOpenPermissions = { tab = MainTab.SETTINGS },
+                                            onOpenLogs = { tab = MainTab.LOGS }
+                                        )
+                                        MainTab.LOGS -> LogsScreen(
+                                            history = history,
+                                            onClearLogs = vm::clearLogs
+                                        )
+                                        MainTab.RUNTIME -> RuntimeScreen(
+                                            runtime = runtime,
+                                            wakeup = wakeup,
+                                            nextAlarmAt = nextAlarmAt,
+                                            onRefresh = vm::refreshRuntimeInfo,
+                                            onReleaseMemory = vm::releaseMemory
+                                        )
+                                        MainTab.SETTINGS -> SettingsScreen(
+                                            config = config,
+                                            permissions = permissions,
+                                            nextAlarmAt = nextAlarmAt,
+                                            onSaveUploadSettings = vm::saveUploadSettings,
+                                            onHideRecentsChange = vm::setHideFromRecents,
+                                            onHideLauncherIconChange = onHideLauncherIconChange,
+                                            onAddQuickTile = onAddQuickTile,
+                                            onLockScreenUploadOnceChange = vm::setLockScreenUploadOnce,
+                                            onThemeModeChange = vm::setThemeMode,
+                                            onRequestLocationPermissions = requestLocation,
+                                            onRequestPhonePermission = requestPhone,
+                                            onRequestBluetoothPermission = requestBluetooth,
+                                            onOpenNotificationAccess = openNotificationAccess,
+                                            onRequestHealthConnect = requestHealth,
+                                            onOpenBackgroundLocationSettings = openBackgroundLocation,
+                                            onOpenExactAlarmSettings = openExactAlarm,
+                                            onRequestIgnoreBatteryOptimization = requestIgnoreBattery
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                        ) {
-                            BottomNav(selected = tab, onSelect = { tab = it })
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                            ) {
+                                BottomNav(selected = tab, onSelect = { tab = it })
+                            }
                         }
                     }
                 }

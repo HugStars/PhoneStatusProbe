@@ -51,6 +51,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -117,25 +120,29 @@ fun WashTopBar(
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
+    val backdrop = LocalWashBackdrop.current
+    val regionId = remember { Any() }
+    DisposableEffect(backdrop, regionId) {
+        onDispose { backdrop?.remove(regionId) }
+    }
+    val boundsTracker = if (backdrop != null) {
+        Modifier.onGloballyPositioned { coordinates ->
+            backdrop.update(regionId, coordinates.boundsInRoot(), 0f)
+        }
+    } else {
+        Modifier
+    }
     val glassBrush = Brush.verticalGradient(
         listOf(
-            colors.glass.copy(alpha = 0.88f),
-            colors.glass.copy(alpha = 0.72f)
+            colors.glass.copy(alpha = 0.72f),
+            colors.glass.copy(alpha = 0.54f)
         )
     )
     Column(
         modifier = modifier
+            .then(boundsTracker)
             .fillMaxWidth()
             .background(glassBrush)
-            .drawBehind {
-                val y = size.height - 1.dp.toPx()
-                drawLine(
-                    color = colors.line,
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
             .statusBarsPadding()
             .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
     ) {
@@ -195,7 +202,9 @@ fun WashPageScaffold(
         statusTop + 64.dp
     }
     Box(Modifier.fillMaxSize()) {
-        content(headerHeight + 14.dp)
+        WashBlurLayer(state = LocalWashBackdrop.current, modifier = Modifier.fillMaxSize()) {
+            content(headerHeight + 14.dp)
+        }
         WashTopBar(
             title = title,
             subtitle = subtitle,
@@ -409,7 +418,8 @@ fun WashIconButton(
     modifier: Modifier = Modifier,
     tint: Color? = null,
     bordered: Boolean = true,
-    size: Dp = 36.dp
+    size: Dp = 36.dp,
+    loading: Boolean = false
 ) {
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(8.dp)
@@ -419,15 +429,23 @@ fun WashIconButton(
             .clip(shape)
             .background(if (bordered) colors.surface else Color.Transparent)
             .then(if (bordered) Modifier.border(1.dp, colors.line, shape) else Modifier)
-            .clickable(onClick = onClick),
+            .clickable(enabled = !loading, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint ?: colors.textSecondary,
-            modifier = Modifier.size(18.dp)
-        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                color = tint ?: colors.textSecondary,
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint ?: colors.textSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
@@ -1013,24 +1031,42 @@ fun BottomNav(selected: MainTab, onSelect: (MainTab) -> Unit) {
     val options = remember {
         tabs.map { WashTabOption(label = it.label, icon = it.icon) }
     }
+    val backdrop = LocalWashBackdrop.current
+    val regionId = remember { Any() }
+    DisposableEffect(backdrop, regionId) {
+        onDispose { backdrop?.remove(regionId) }
+    }
     val glassBrush = Brush.verticalGradient(
         listOf(
-            colors.glass.copy(alpha = 0.82f),
-            colors.glass.copy(alpha = 0.66f)
+            colors.glass.copy(alpha = 0.70f),
+            colors.glass.copy(alpha = 0.52f)
         )
     )
-    WashSlidingTabs(
-        options = options,
-        selectedIndex = selected.ordinal,
-        onSelect = { onSelect(tabs[it]) },
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        height = 48.dp,
-        compact = false,
-        containerBrush = glassBrush,
-        borderColor = colors.border
-    )
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { coordinates ->
+                    val bounds = coordinates.boundsInRoot()
+                    backdrop?.update(regionId, bounds, bounds.height / 2f)
+                }
+        ) {
+            WashSlidingTabs(
+                options = options,
+                selectedIndex = selected.ordinal,
+                onSelect = { onSelect(tabs[it]) },
+                modifier = Modifier.fillMaxWidth(),
+                height = 48.dp,
+                compact = false,
+                containerBrush = glassBrush,
+                borderColor = colors.border
+            )
+        }
+    }
 }
 
 /**

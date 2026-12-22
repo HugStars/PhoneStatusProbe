@@ -27,6 +27,7 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import org.json.JSONObject
@@ -93,6 +94,9 @@ object StatusCollector {
             .onFailure { issues += "手表：${reason(it)}" }
         runCatching { collectHeartRate(context, config, payload, previews, issues) }
             .onFailure { issues += "心率：${reason(it)}" }
+        config.enabledItems.forEach { item ->
+            if (previews[item].isNullOrBlank()) previews[item] = "暂无数据"
+        }
 
         return CollectSnapshot(
             payload = payload,
@@ -398,10 +402,9 @@ object StatusCollector {
         }
         payload.put("earphone", value)
         val battery = value.optInt("battery", -1)
-        previews[CollectItem.EARPHONE] = if (battery in 0..100) {
-            "${value.optString("name")} · $battery%"
-        } else {
-            value.optString("name")
+        previews[CollectItem.EARPHONE] = when {
+            battery in 0..100 -> "${value.optString("name")} · $battery%"
+            else -> "${value.optString("name")} · 电量未知"
         }
     }
 
@@ -412,14 +415,33 @@ object StatusCollector {
         val manager = context.getSystemService(BluetoothManager::class.java)
         val adapter = manager?.adapter ?: return JsonOutcome(false, error = "蓝牙不可用")
         if (!adapter.isEnabled) return JsonOutcome(true, null)
-        val devices = mutableListOf<BluetoothDevice>()
+        val devices = linkedSetOf<BluetoothDevice>()
         runCatching { devices += manager.getConnectedDevices(BluetoothProfile.A2DP) }
         runCatching { devices += manager.getConnectedDevices(BluetoothProfile.HEADSET) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { devices += manager.getConnectedDevices(BluetoothProfile.LE_AUDIO) }
         }
-        val device = devices.firstOrNull { !it.address.isNullOrBlank() }
-            ?: return JsonOutcome(true, null)
+        if (devices.isEmpty()) {
+            runCatching {
+                val audioProfiles = mutableListOf(
+                    BluetoothProfile.A2DP,
+                    BluetoothProfile.HEADSET
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    audioProfiles += BluetoothProfile.LE_AUDIO
+                }
+                adapter.bondedDevices.orEmpty().forEach { bonded ->
+                    val connected = audioProfiles.any { profile ->
+                        runCatching {
+                            manager.getConnectionState(bonded, profile) ==
+                                BluetoothProfile.STATE_CONNECTED
+                        }.getOrDefault(false)
+                    }
+                    if (connected) devices += bonded
+                }
+            }
+        }
+        val device = devices.firstOrNull() ?: return JsonOutcome(true, null)
         val name = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) device.alias else device.name
         }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -440,12 +462,16 @@ object StatusCollector {
      * 尝试读取系统缓存的蓝牙设备电量
      */
     private fun readBluetoothBattery(device: BluetoothDevice): Int? {
-        return runCatching {
-            val method = BluetoothDevice::class.java.getDeclaredMethod("getBatteryLevel")
-            method.isAccessible = true
-            val value = method.invoke(device) as? Int
-            if (value != null && value in 0..100) value else null
-        }.getOrNull()
+        val methodNames = listOf("getBatteryLevel", "getBatteryLevelSync")
+        for (name in methodNames) {
+            val value = runCatching {
+                val method = BluetoothDevice::class.java.getDeclaredMethod(name)
+                method.isAccessible = true
+                method.invoke(device) as? Int
+            }.getOrNull()
+            if (value != null && value in 0..100) return value
+        }
+        return null
     }
 
     /**
@@ -628,7 +654,10 @@ object StatusCollector {
             return
         }
         val readPermission = HealthPermission.getReadPermission(HeartRateRecord::class)
-        if (!permissions.contains(readPermission)) {
+        val restingPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+        val readGranted = permissions.contains(readPermission)
+        val restingGranted = permissions.contains(restingPermission)
+        if (!readGranted && !restingGranted) {
             issues += "心率：未授权 Health Connect 读取权限"
             previews[CollectItem.HEART_RATE] = "未授权读取心率"
             payload.put("heart_rate", JSONObject.NULL)
@@ -651,45 +680,70 @@ object StatusCollector {
         val lookbackDays = if (historyGranted) HEART_RATE_HISTORY_DAYS else HEART_RATE_LOOKBACK_DAYS
         val end = Instant.now()
         val start = end.minus(lookbackDays, ChronoUnit.DAYS)
-        val readResult = runCatching {
-            client.readRecords(
-                ReadRecordsRequest(
-                    recordType = HeartRateRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, end),
-                    ascendingOrder = false,
-                    pageSize = 20
+        var latestTime: Instant? = null
+        var latestBpm: Long? = null
+        var readError: Throwable? = null
+        if (readGranted) {
+            runCatching {
+                client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = HeartRateRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(start, end),
+                        ascendingOrder = false,
+                        pageSize = 20
+                    )
                 )
-            )
+            }.onSuccess { response ->
+                val latest = response.records.flatMap { it.samples }.maxByOrNull { it.time }
+                if (latest != null) {
+                    latestTime = latest.time
+                    latestBpm = latest.beatsPerMinute
+                }
+            }.onFailure { readError = it }
         }
-        val response = readResult.getOrNull()
-        if (response == null) {
-            val error = readResult.exceptionOrNull()
-            val suffix = error?.let { "（${reason(it)}）" } ?: ""
-            issues += "心率：读取 Health Connect 失败$suffix"
-            previews[CollectItem.HEART_RATE] = if (!backgroundGranted) "缺少后台权限" else "读取失败"
+        if (latestTime == null && restingGranted) {
+            runCatching {
+                client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = RestingHeartRateRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(start, end),
+                        ascendingOrder = false,
+                        pageSize = 20
+                    )
+                )
+            }.onSuccess { response ->
+                val latest = response.records.maxByOrNull { it.time }
+                if (latest != null) {
+                    latestTime = latest.time
+                    latestBpm = latest.beatsPerMinute
+                }
+            }.onFailure { if (readError == null) readError = it }
+        }
+        val time = latestTime
+        val bpm = latestBpm
+        val error = readError
+        if (time == null || bpm == null) {
             payload.put("heart_rate", JSONObject.NULL)
+            if (error != null) {
+                issues += "心率：读取 Health Connect 失败（${reason(error)}）"
+                previews[CollectItem.HEART_RATE] = if (!backgroundGranted) "缺少后台权限" else "读取失败"
+            } else {
+                issues += "心率：暂无 Health Connect 记录，请检查小米运动健康是否开启同步"
+                previews[CollectItem.HEART_RATE] = "暂无心率记录"
+            }
             return
         }
-        val latest = response.records
-            .flatMap { it.samples }
-            .maxByOrNull { it.time }
-        if (latest == null) {
-            payload.put("heart_rate", JSONObject.NULL)
-            issues += "心率：暂无 Health Connect 记录，请检查小米运动健康是否开启同步"
-            previews[CollectItem.HEART_RATE] = "暂无心率记录"
-            return
-        }
-        val timeMs = latest.time.toEpochMilli()
+        val timeMs = time.toEpochMilli()
         payload.put("heart_rate", JSONObject().apply {
-            put("bpm", latest.beatsPerMinute)
+            put("bpm", bpm)
             put("time", timeMs)
         })
         val ageMs = (System.currentTimeMillis() - timeMs).coerceAtLeast(0L)
         val timeText = if (ageMs > 24L * 60L * 60L * 1000L) {
-            dateTimeFormatter.withZone(ZoneId.systemDefault()).format(latest.time)
+            dateTimeFormatter.withZone(ZoneId.systemDefault()).format(time)
         } else {
-            timeFormatter.withZone(ZoneId.systemDefault()).format(latest.time)
+            timeFormatter.withZone(ZoneId.systemDefault()).format(time)
         }
-        previews[CollectItem.HEART_RATE] = "${latest.beatsPerMinute} bpm · $timeText"
+        previews[CollectItem.HEART_RATE] = "$bpm bpm · $timeText"
     }
 }

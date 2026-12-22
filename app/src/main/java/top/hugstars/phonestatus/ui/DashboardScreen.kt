@@ -1,8 +1,5 @@
 package top.hugstars.phonestatus.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.BatteryChargingFull
@@ -26,11 +22,9 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Headphones
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.Wifi
@@ -39,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -66,15 +59,13 @@ fun DashboardScreen(
     nextAlarmAt: Long,
     busy: Boolean,
     refreshing: Boolean,
-    previewUpdatedAt: Long,
     onAutoToggle: (Boolean) -> Unit,
     onItemToggle: (CollectItem, Boolean) -> Unit,
     onUploadNow: () -> Unit,
     onRefresh: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenPermissions: () -> Unit,
-    onOpenLogs: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenLogs: () -> Unit
 ) {
     val missing = missingPermissionHints(config, permissions)
     WashPageScaffold(
@@ -87,9 +78,10 @@ fun DashboardScreen(
                 onClick = onCycleTheme
             )
             WashIconButton(
-                icon = Icons.Outlined.Settings,
-                contentDescription = "设置",
-                onClick = onOpenSettings
+                icon = Icons.Outlined.Refresh,
+                contentDescription = "刷新预览",
+                onClick = onRefresh,
+                loading = refreshing
             )
         }
     ) { topPadding ->
@@ -110,12 +102,8 @@ fun DashboardScreen(
                     previewIssues = previewIssues,
                     nextAlarmAt = nextAlarmAt,
                     busy = busy,
-                    refreshing = refreshing,
-                    previewUpdatedAt = previewUpdatedAt,
                     onAutoToggle = onAutoToggle,
-                    onUploadNow = onUploadNow,
-                    onRefresh = onRefresh,
-                    onOpenSettings = onOpenSettings
+                    onUploadNow = onUploadNow
                 )
             }
             if (missing.isNotEmpty()) {
@@ -146,12 +134,8 @@ private fun RunControlCard(
     previewIssues: List<String>,
     nextAlarmAt: Long,
     busy: Boolean,
-    refreshing: Boolean,
-    previewUpdatedAt: Long,
     onAutoToggle: (Boolean) -> Unit,
-    onUploadNow: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit
+    onUploadNow: () -> Unit
 ) {
     val colors = LocalAppColors.current
     val stats = history.stats
@@ -191,35 +175,14 @@ private fun RunControlCard(
             WashSwitch(checked = config.autoCollectEnabled, onCheckedChange = onAutoToggle)
         }
         Spacer(Modifier.height(14.dp))
-        EndpointRow(endpoint = config.endpointUrl, onClick = onOpenSettings)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WashButton(
-                text = "立即上传",
-                onClick = onUploadNow,
-                modifier = Modifier.weight(1f),
-                variant = WashButtonVariant.PRIMARY,
-                icon = Icons.Outlined.CloudUpload,
-                loading = busy
-            )
-            WashButton(
-                text = "刷新预览",
-                onClick = onRefresh,
-                modifier = Modifier.weight(1f),
-                variant = WashButtonVariant.SOFT,
-                icon = Icons.Outlined.Refresh,
-                loading = refreshing
-            )
-        }
-        if (previewUpdatedAt > 0L) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "采集预览更新于 ${formatTime(previewUpdatedAt, withDate = false)}（不会上传）",
-                color = colors.textTertiary,
-                fontSize = 11.sp,
-                lineHeight = 16.sp
-            )
-        }
+        WashButton(
+            text = "手动上传",
+            onClick = onUploadNow,
+            modifier = Modifier.fillMaxWidth(),
+            variant = WashButtonVariant.PRIMARY,
+            icon = Icons.Outlined.CloudUpload,
+            loading = busy
+        )
         if (stats.lastAttemptAt > 0L) {
             Spacer(Modifier.height(10.dp))
             LastUploadLine(stats)
@@ -255,47 +218,6 @@ private fun RunControlCard(
                 value = String.format(Locale.US, "%.0f%%", stats.successRate * 100),
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun EndpointRow(endpoint: String, onClick: () -> Unit) {
-    val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.soft)
-            .border(1.dp, colors.line, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Link,
-            contentDescription = null,
-            tint = colors.textFaint,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = endpoint.ifBlank { "尚未配置上传地址" },
-            color = if (endpoint.isBlank()) colors.warningText else colors.textSecondary,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (endpoint.isBlank()) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "去配置",
-                color = colors.accentText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
             )
         }
     }

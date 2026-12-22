@@ -44,7 +44,8 @@ fun RuntimeScreen(
     runtime: RuntimeSnapshot,
     wakeup: WakeupState,
     nextAlarmAt: Long,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onReleaseMemory: () -> Unit
 ) {
     LaunchedEffect(Unit) {
         onRefresh()
@@ -75,7 +76,7 @@ fun RuntimeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { SectionHeader(title = "资源占用", subtitle = "本应用当前进程与本地数据") }
-            item { ResourceCard(runtime) }
+            item { ResourceCard(runtime, onReleaseMemory) }
             item { SectionHeader(title = "唤醒信息", subtitle = "定时采集闹钟与开机 / 更新恢复") }
             item { WakeupSummaryCard(wakeup = wakeup, nextAlarmAt = nextAlarmAt) }
             item {
@@ -94,10 +95,20 @@ fun RuntimeScreen(
 }
 
 @Composable
-private fun ResourceCard(runtime: RuntimeSnapshot) {
+private fun ResourceCard(runtime: RuntimeSnapshot, onReleaseMemory: () -> Unit) {
     val colors = LocalAppColors.current
     WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-        WashCardHeader(title = "内存与存储")
+        WashCardHeader(
+            title = "内存与存储",
+            trailing = {
+                WashButton(
+                    text = "释放",
+                    onClick = onReleaseMemory,
+                    variant = WashButtonVariant.LINE,
+                    size = WashButtonSize.SM
+                )
+            }
+        )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WashStat(
@@ -139,6 +150,12 @@ private fun ResourceCard(runtime: RuntimeSnapshot) {
                 "--"
             }
         )
+        if (runtime.javaHeapMaxBytes > 0L) {
+            KeyValueRow(
+                "Java 堆使用",
+                "${formatByteCount(runtime.javaHeapUsedBytes)} / ${formatByteCount(runtime.javaHeapMaxBytes)}"
+            )
+        }
         KeyValueRow(
             "设备内存",
             if (runtime.systemTotalBytes > 0L) {

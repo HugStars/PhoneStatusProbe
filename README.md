@@ -24,10 +24,11 @@
   - 心率（读取本机 Health Connect 最新记录）
 - **上传接口可配置**：完整 URL 可改，适配任意自建服务
 - **定时上传间隔可配置**：1~1440 分钟，使用系统闹钟后台唤醒
-- **立即上传**：手动触发一次采集并上传
-- **刷新预览**：重新读取当前本地状态，只更新采集项预览，不上传
+- **手动上传**：手动触发一次采集并上传
+- **刷新预览**：位于状态页标题栏，重新读取当前本地状态，只更新采集项预览，不上传
+- **锁屏后仅上传一次**：可选开关；息屏后只执行一次定时上传，后续定时触发等待亮屏后恢复，手动上传不受影响，适合夜间睡觉场景
 - **统计与日志**：总次数、成功、失败、成功率、上次耗时 / 状态码、请求 JSON 与响应内容
-- **运行信息页**：显示当前进程内存 PSS、Java 堆、Native 堆、数据占用、设备内存、进程运行时长，以及累计 / 今日唤醒次数、下次定时唤醒与最近 30 条唤醒记录（定时唤醒 / 开机恢复 / 更新恢复）
+- **运行信息页**：显示当前进程内存 PSS、Java 堆、Native 堆、Java 堆已用 / 上限、数据占用、设备内存、进程运行时长，以及累计 / 今日唤醒次数、下次定时唤醒与最近 30 条唤醒记录（定时唤醒 / 开机恢复 / 更新恢复）；支持手动触发一次内存回收并刷新
 - **权限中心**：按采集项提示并引导开启运行时权限、通知使用权、Health Connect、精确闹钟、后台定位、电池优化
 - **最近任务隐藏开关**
 - **桌面图标隐藏开关**：通过 `LauncherAlias` 启用/禁用桌面图标，带二次确认；隐藏后通过控制中心「手机状态探测」快捷设置磁贴进入（开启隐藏时会引导添加磁贴）
@@ -42,12 +43,12 @@
   - 暗色：画布 `#141414`、表面 `#1E1E1E`、文字 `#F2F2F2`、强调色 `#05CFA4`
   - 卡片 24dp 圆角，按钮 / 标签为胶囊形，控件圆角 8dp，输入框聚焦时 1px 文字色描边 + 3px 焦点环
   - 开关为 WashUI 44×27 胶囊轨道 + 弹性缩放滑块，选中态使用黑白高亮（不是彩色），点击无矩形水波纹
-  - 页面标题栏固定在顶部，使用半透明毛玻璃背景并延伸到状态栏区域，滚动内容从标题栏下方穿过
-  - 底部导航为半透明磨砂胶囊（无阴影），选中项黑白高亮带弹性滑动动画；主题模式页签同样使用滑动指示器
+  - 页面标题栏固定在顶部并延伸到状态栏区域，背景为真实背景模糊的毛玻璃（Android 12L+ 通过 RenderNode 模糊滚动内容；低版本退回半透明玻璃），无下边框
+  - 底部导航为真实背景模糊的半透明磨砂胶囊（无阴影），选中项黑白高亮带弹性滑动动画；主题模式页签同样使用滑动指示器
   - 底部四个页签：状态 / 日志 / 运行 / 设置
-- 主题在 `设置 → 外观 → 主题模式` 中三选一（跟随系统 / 亮色 / 暗色）；首页右上角图标按钮可按「跟随系统 → 亮色 → 暗色」循环切换
+- 主题在 `设置 → 外观 → 主题模式` 中三选一（跟随系统 / 亮色 / 暗色）；状态页标题栏右侧按钮为「循环切换主题」和「刷新预览」
 - 自适应图标位于 `app/src/main/res/drawable/ic_launcher_*.xml`
-- 图标预览：[`docs/icon.png`](docs/icon.png) / [`docs/icon.svg`](docs/icon.svg)（应用图标：深灰到墨绿渐变底 + 青绿色圆角心电脉冲，与 WashUI 同款极简风格）
+- 图标预览：[`docs/icon.png`](docs/icon.png) / [`docs/icon.svg`](docs/icon.svg)（应用图标：纯白底 + 与成功色一致的青绿色细线心电脉冲，居中留白）
 
 ## 采集项与权限
 
@@ -57,10 +58,10 @@
 | 网络状态 | 网络类型、WiFi / 蜂窝、5G/4G、运营商 | ConnectivityManager / TelephonyManager | `READ_PHONE_STATE`（识别蜂窝制式与运营商） |
 | 位置信息 | 经纬度、精度、来源、时间 | LocationManager 最近已知位置 | 精确/粗略定位；后台定时需 `ACCESS_BACKGROUND_LOCATION` |
 | 音量与勿扰 | 各音频流音量、静音、铃声模式、震动、勿扰 | AudioManager / Settings | 无 |
-| 耳机状态 | 已连接耳机名称、电量（系统支持时） | BluetoothManager | `BLUETOOTH_CONNECT` |
+| 耳机状态 | 已连接耳机名称、电量（系统支持时） | BluetoothManager（含已配对设备回退检测） | `BLUETOOTH_CONNECT` |
 | 媒体播放 | 歌名、歌手、专辑、播放/暂停、应用包名 | MediaSessionManager | 通知使用权（`NotificationListenerService`） |
 | 手表电量 | 设备名、电量 | 本机小米运动健康 `content://com.mi.health.provider.device/status` | 无（需安装并登录小米运动健康） |
-| 心率 | 最新心率、时间（默认回溯近 30 天；授予历史权限后可回溯 1 年） | Android Health Connect | Health Connect `READ_HEART_RATE`、`READ_HEALTH_DATA_IN_BACKGROUND`（后台定时采集必需）、`READ_HEALTH_DATA_HISTORY` |
+| 心率 | 最新心率、时间（默认回溯近 30 天；授予历史权限后可回溯 1 年；无普通心率记录时回退静息心率） | Android Health Connect | `READ_HEART_RATE`、`READ_RESTING_HEART_RATE`、`READ_HEALTH_DATA_IN_BACKGROUND`（后台定时采集必需）、`READ_HEALTH_DATA_HISTORY` |
 
 > 只有对应采集项开启时才会申请 / 使用相关权限；关闭的采集项不采集、也不会出现在上传 JSON 中。
 
@@ -153,6 +154,8 @@
 - 正常模式下不使用常驻前台服务，不常驻通知；进程可在后台被回收，到点由闹钟唤醒完成一次采集上传。
 - 建议在权限中心开启「精确闹钟」和「忽略电池优化」，并在系统设置允许自启动（部分国产 ROM 需要）。
 - 心率采集需要在权限中心重新授权一次，以同时授予 Health Connect 的**后台读取**权限，否则后台定时上传时读取会失败。
+- 心率数据依赖 Health Connect 中真实存在的记录；如果预览提示「暂无心率记录」，说明小米运动健康没有把心率同步进 Health Connect（中国大陆区域的小米运动健康可能默认关闭 Health Connect 同步）。
+- 开启「锁屏后仅上传一次」后，息屏期间第一次定时触发会正常采集上传，之后同一息屏阶段的定时触发只跳过上传并等待亮屏；亮屏后下一次定时触发恢复正常上传。手动上传不受此开关限制。
 
 ## 隐藏桌面图标
 
@@ -225,9 +228,11 @@ app/src/main/java/top/hugstars/phonestatus/
 ├── net/StatusUploader.kt        # HttpURLConnection JSON POST
 ├── work/
 │   ├── ScheduleManager.kt       # AlarmManager 调度
+│   ├── LockUploadGate.kt        # 锁屏仅上传一次门控
 │   └── Receivers.kt             # 定时/开机接收器
 └── ui/
     ├── Theme.kt                 # WashUI 亮 / 暗色令牌与 Material 主题
+    ├── BackdropBlur.kt          # RenderNode 真实背景模糊毛玻璃
     ├── Components.kt            # 卡片、按钮、输入框、开关、标签、导航、弹窗等
     ├── DashboardScreen.kt       # 首页：运行状态、采集项与最近上传
     ├── LogsScreen.kt            # 上传统计与日志
