@@ -1,0 +1,71 @@
+package top.hugstars.status.work
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import top.hugstars.status.config.AppConfig
+
+/**
+ * 基于 AlarmManager 的定时采集调度器
+ */
+object ScheduleManager {
+    private const val REQUEST_CODE = 1001
+    private const val PREFS_NAME = "hugstatus_runtime"
+    private const val KEY_NEXT_ALARM = "next_alarm_at"
+
+    /**
+     * 根据配置重新安排下一次采集；关闭时取消已有闹钟
+     * @param context 应用上下文
+     * @param config 当前配置
+     */
+    fun reschedule(context: Context, config: AppConfig) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val pendingIntent = buildPendingIntent(appContext)
+        alarmManager.cancel(pendingIntent)
+
+        if (!config.isRunning) {
+            saveNextAlarm(appContext, 0L)
+            return
+        }
+
+        val triggerAt = System.currentTimeMillis() + config.intervalMinutes * 60_000L
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        if (exact) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        } else {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        }
+        saveNextAlarm(appContext, triggerAt)
+    }
+
+    /**
+     * 读取预计的下次触发时间
+     * @param context 应用上下文
+     * @returns 时间戳，未调度返回 0
+     */
+    fun nextAlarmAt(context: Context): Long {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_NEXT_ALARM, 0L)
+    }
+
+    private fun buildPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, CollectAlarmReceiver::class.java).apply {
+            action = ACTION_COLLECT
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getBroadcast(context, REQUEST_CODE, intent, flags)
+    }
+
+    private fun saveNextAlarm(context: Context, timestamp: Long) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_NEXT_ALARM, timestamp)
+            .apply()
+    }
+
+    const val ACTION_COLLECT = "top.hugstars.status.action.COLLECT"
+}

@@ -1,0 +1,97 @@
+package top.hugstars.status
+
+import android.content.Context
+import android.os.SystemClock
+import top.hugstars.status.collect.CollectSnapshot
+import top.hugstars.status.collect.StatusCollector
+import top.hugstars.status.net.StatusUploader
+import org.json.JSONObject
+
+/**
+ * 一次完整采集上传的结果
+ */
+data class UploadOutcome(
+    val success: Boolean,
+    val httpCode: Int?,
+    val message: String,
+    val durationMs: Long,
+    val snapshot: CollectSnapshot? = null
+)
+
+/**
+ * 协调“采集 -> 上传 -> 记录日志”
+ * @param context 应用上下文
+ */
+class StatusUploadManager(private val context: Context) {
+    /**
+     * 执行一次采集并上传
+     * @param trigger 触发来源：manual / schedule
+     * @returns 上传结果
+     */
+    suspend fun runUpload(trigger: String): UploadOutcome {
+        val config = AppGraph.configStore.state.value
+        val snapshot = StatusCollector.collect(context, config)
+        val payloadText = snapshot.payload.toString()
+        val pretty = runCatching { snapshot.payload.toString(2) }.getOrDefault(payloadText)
+        val started = SystemClock.elapsedRealtime()
+
+        if (!snapshot.hasUploadableData) {
+            val message = buildString {
+                append("没有可上传数据")
+                if (snapshot.issues.isNotEmpty()) {
+                    append("：")
+                    append(snapshot.issues.joinToString("；"))
+                }
+            }
+            val duration = SystemClock.elapsedRealtime() - started
+            AppGraph.historyStore.addResult(
+                trigger = trigger,
+                success = false,
+                httpCode = null,
+                durationMs = duration,
+                endpoint = config.endpointUrl,
+                message = message,
+                payload = pretty,
+                response = ""
+            )
+            return UploadOutcome(false, null, message, duration, snapshot)
+        }
+
+        if (!StatusUploader.isValidEndpoint(config.endpointUrl)) {
+            val message = "未配置合法的上传地址"
+            val duration = SystemClock.elapsedRealtime() - started
+            AppGraph.historyStore.addResult(
+                trigger = trigger,
+                success = false,
+                httpCode = null,
+                durationMs = duration,
+                endpoint = config.endpointUrl,
+                message = message,
+                payload = pretty,
+                response = ""
+            )
+            return UploadOutcome(false, null, message, duration, snapshot)
+        }
+
+        val http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
+        val message = buildString {
+            append(http.message)
+            if (snapshot.issues.isNotEmpty()) {
+                append("（")
+                append(snapshot.issues.joinToString("；"))
+                append("）")
+            }
+        }
+        AppGraph.historyStore.addResult(
+            trigger = trigger,
+            success = http.success,
+            httpCode = http.httpCode,
+            durationMs = http.durationMs,
+            endpoint = config.endpointUrl,
+            message = message,
+            payload = pretty,
+            response = http.response
+        )
+        return UploadOutcome(http.success, http.httpCode, message, http.durationMs, snapshot)
+    }
+}

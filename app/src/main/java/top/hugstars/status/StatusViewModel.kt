@@ -1,0 +1,219 @@
+package top.hugstars.status
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import top.hugstars.status.config.CollectItem
+import top.hugstars.status.collect.PermissionState
+import top.hugstars.status.collect.Permissions
+import top.hugstars.status.collect.StatusCollector
+import top.hugstars.status.config.AppConfig
+import top.hugstars.status.config.ConfigStore
+import top.hugstars.status.data.HistoryState
+import top.hugstars.status.net.StatusUploader
+import top.hugstars.status.work.ScheduleManager
+
+/**
+ * 应用主 ViewModel
+ * @param application 应用实例
+ */
+class StatusViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application
+    private val configStore: ConfigStore
+        get() = AppGraph.configStore
+    private val historyStore
+        get() = AppGraph.historyStore
+
+    val config: StateFlow<AppConfig>
+
+    val history: StateFlow<HistoryState>
+
+    private val _permissions = MutableStateFlow(PermissionState())
+    val permissions: StateFlow<PermissionState> = _permissions.asStateFlow()
+
+    private val _previews = MutableStateFlow<Map<CollectItem, String>>(emptyMap())
+    val previews: StateFlow<Map<CollectItem, String>> = _previews.asStateFlow()
+
+    private val _previewIssues = MutableStateFlow<List<String>>(emptyList())
+    val previewIssues: StateFlow<List<String>> = _previewIssues.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val _nextAlarmAt = MutableStateFlow(0L)
+    val nextAlarmAt: StateFlow<Long> = _nextAlarmAt.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private var previewJob: Job? = null
+
+    init {
+        AppGraph.init(application)
+        config = configStore.state
+        history = historyStore.state
+        refreshSystemState()
+    }
+
+    /**
+     * 刷新权限与调度状态
+     */
+    fun refreshSystemState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _permissions.value = Permissions.snapshot(app)
+            _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
+        }
+    }
+
+    /**
+     * 仅预览当前开启的采集项，不上传
+     */
+    fun refreshPreview() {
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch(Dispatchers.IO) {
+            val snapshot = runCatching {
+                StatusCollector.collect(app, configStore.state.value)
+            }.getOrNull() ?: return@launch
+            _previews.value = snapshot.previews
+            _previewIssues.value = snapshot.issues
+        }
+    }
+
+    /**
+     * 切换单个采集项开关
+     * @param item 采集项
+     * @param enabled 是否开启
+     */
+    fun setItemEnabled(item: CollectItem, enabled: Boolean) {
+        val next = configStore.update { current ->
+            val items = current.enabledItems.toMutableSet()
+            if (enabled) items += item else items -= item
+            current.copy(enabledItems = items)
+        }
+        reschedule(next)
+        refreshSystemState()
+        refreshPreview()
+        if (enabled) _messages.tryEmit("已开启：${item.title}")
+    }
+
+    /**
+     * 切换自动采集总开关
+     * @param enabled 是否开启
+     */
+    fun setAutoCollectEnabled(enabled: Boolean) {
+        val current = configStore.state.value
+        if (enabled) {
+            if (!StatusUploader.isValidEndpoint(current.endpointUrl)) {
+                _messages.tryEmit("请先在设置中填写合法的上传地址")
+                return
+            }
+            if (!current.anyItemEnabled) {
+                _messages.tryEmit("请至少开启一个采集项")
+                return
+            }
+        }
+        val next = configStore.update { it.copy(autoCollectEnabled = enabled) }
+        reschedule(next)
+        refreshSystemState()
+        _messages.tryEmit(if (enabled) "自动采集已开启" else "自动采集已暂停")
+    }
+
+    /**
+     * 保存上传接口和调度配置
+     * @param endpoint 上传地址
+     * @param intervalText 间隔文本（分钟）
+     * @param timeoutText 超时文本（秒）
+     * @param source 来源标识
+     * @returns 错误提示，保存成功返回 null
+     */
+    fun saveUploadSettings(
+        endpoint: String,
+        intervalText: String,
+        timeoutText: String,
+        source: String
+    ): String? {
+        if (!StatusUploader.isValidEndpoint(endpoint)) {
+            return "请输入合法的 http(s) 上传地址"
+        }
+        val interval = intervalText.trim().toIntOrNull()
+        if (interval == null || interval !in 1..1440) {
+            return "上传间隔需为 1~1440 的整数分钟"
+        }
+        val timeout = timeoutText.trim().toIntOrNull()
+        if (timeout == null || timeout !in 1..60) {
+            return "超时时间需为 1~60 的整数秒"
+        }
+        val next = configStore.update {
+            it.copy(
+                endpointUrl = endpoint.trim(),
+                intervalMinutes = interval,
+                timeoutSeconds = timeout,
+                source = source.trim().ifBlank { "phone" }
+            )
+        }
+        reschedule(next)
+        refreshSystemState()
+        _messages.tryEmit("上传设置已保存")
+        return null
+    }
+
+    /**
+     * 保存最近任务隐藏开关
+     * @param hidden 是否隐藏
+     */
+    fun setHideFromRecents(hidden: Boolean) {
+        configStore.update { it.copy(hideFromRecents = hidden) }
+        _messages.tryEmit(if (hidden) "已从最近任务隐藏" else "已恢复显示在最近任务")
+    }
+
+    /**
+     * 立即采集并上传
+     */
+    fun uploadNow() {
+        if (_busy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            try {
+                val outcome = AppGraph.uploadManager.runUpload("manual")
+                outcome.snapshot?.let { snapshot ->
+                    _previews.value = snapshot.previews
+                    _previewIssues.value = snapshot.issues
+                }
+                _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
+                _messages.emit(outcome.message)
+            } catch (e: Exception) {
+                _messages.emit("上传失败：${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    /** 清空上传日志 */
+    fun clearLogs() {
+        historyStore.clearLogs()
+        _messages.tryEmit("日志已清空")
+    }
+
+    /**
+     * 通知 UI 展示提示
+     * @param text 提示文本
+     */
+    fun showMessage(text: String) {
+        _messages.tryEmit(text)
+    }
+
+    private fun reschedule(config: AppConfig) {
+        ScheduleManager.reschedule(app, config)
+        _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
+    }
+}

@@ -1,0 +1,17 @@
+# 保留通过 JNI/反射调用的蓝牙隐藏接口（仅用于读取耳机电量）
+-keepclassmembers class android.bluetooth.BluetoothDevice {
+    int getBatteryLevel();
+}
+
+# 保留通知监听服务与广播接收器（清单已声明，R8 默认保留，这里做显式保护）
+-keep class top.hugstars.status.collect.MediaNotificationListener { *; }
+-keep class top.hugstars.status.work.CollectAlarmReceiver { *; }
+-keep class top.hugstars.status.work.BootReceiver { *; }
+
+# 移除 debug 日志调用，压缩体积
+-assumenosideeffects class android.util.Log {
+    public static int v(java.lang.String, java.lang.String);
+    public static int v(java.lang.String, java.lang.String, java.lang.Throwable);
+    public static int d(java.lang.String, java.lang.String);
+    public static int d(java.lang.String, java.lang.String, java.lang.Throwable);
+}
