@@ -1,4 +1,4 @@
-package top.hugstars.status.ui
+package top.hugstars.phonestatus.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -44,8 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.hugstars.status.data.HistoryState
-import top.hugstars.status.data.UploadLog
+import top.hugstars.phonestatus.data.HistoryState
+import top.hugstars.phonestatus.data.UploadLog
 import java.util.Locale
 
 /**

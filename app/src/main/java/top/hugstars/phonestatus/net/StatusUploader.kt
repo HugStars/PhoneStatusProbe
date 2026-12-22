@@ -1,7 +1,7 @@
-package top.hugstars.status.net
+package top.hugstars.phonestatus.net
 
 import android.os.SystemClock
-import top.hugstars.status.collect.StatusCollector
+import top.hugstars.phonestatus.collect.StatusCollector
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -55,7 +55,7 @@ object StatusUploader {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "HugStatus/1.0")
+                setRequestProperty("User-Agent", "PhoneStatusProbe/1.0")
             }
             val bytes = jsonBody.toByteArray(StandardCharsets.UTF_8)
             connection.setFixedLengthStreamingMode(bytes.size)

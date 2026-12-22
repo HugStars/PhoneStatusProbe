@@ -1,4 +1,4 @@
-package top.hugstars.status.ui
+package top.hugstars.phonestatus.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas

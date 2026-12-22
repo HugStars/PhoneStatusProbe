@@ -1,4 +1,4 @@
-package top.hugstars.status.collect
+package top.hugstars.phonestatus.collect
 
 import android.Manifest
 import android.app.AlarmManager

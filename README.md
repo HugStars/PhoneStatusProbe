@@ -1,10 +1,10 @@
-# HugStatus
+# PhoneStatusProbe（手机状态探测）
 
 <p align="left">
-  <img src="docs/icon.png" width="96" height="96" alt="HugStatus icon" />
+  <img src="docs/icon.png" width="96" height="96" alt="手机状态探测 icon" />
 </p>
 
-HugStatus 是一个轻量的 Android 本地状态采集与上传 App，面向 HugStars 个人状态面板及类似的自托管场景。
+手机状态探测（项目名 PhoneStatusProbe）是一个轻量的 Android 本地状态采集与上传 App，面向 HugStars 个人状态面板及类似的自托管场景。
 
 它只做三件事：**按需采集本机状态、只上传开启的项目、把结果发送到你自己配置的接口**。
 默认不依赖任何云端服务，不集成广告 / 统计 / 推送 SDK，不使用 Shizuku 或 Root。
@@ -145,12 +145,12 @@ HugStatus 是一个轻量的 Android 本地状态采集与上传 App，面向 Hu
 设置 → 运行方式 → 「隐藏桌面图标」：
 
 - 关闭 `LauncherAlias` 后桌面启动器中的图标会消失
-- 恢复入口：系统设置 → 应用 → HugStatus → 打开（`MainActivity` 保留了 `CATEGORY_INFO`）
+- 恢复入口：系统设置 → 应用 → 手机状态探测 → 打开（`MainActivity` 保留了 `CATEGORY_INFO`）
 - 如果同时开启了「在最近任务中隐藏」，仍然可以通过系统设置里的应用详情页进入并恢复
 - 也可以通过 adb 恢复：
 
 ```bash
-adb shell pm enable top.hugstars.status/.LauncherAlias
+adb shell pm enable top.hugstars.phonestatus/.LauncherAlias
 ```
 
 ## 构建
@@ -167,9 +167,9 @@ adb shell pm enable top.hugstars.status/.LauncherAlias
 sdk.dir=D\:\\Android\\SDK
 
 # 可选：release 签名配置；不配置时 assembleRelease 产出未签名包
-RELEASE_STORE_FILE=signing/hugstatus.jks
+RELEASE_STORE_FILE=signing/phonestatus.jks
 RELEASE_STORE_PASSWORD=你的密码
-RELEASE_KEY_ALIAS=hugstatus
+RELEASE_KEY_ALIAS=phonestatus
 RELEASE_KEY_PASSWORD=你的密码
 ```
 
@@ -185,13 +185,13 @@ RELEASE_KEY_PASSWORD=你的密码
 app/build/outputs/apk/release/app-release.apk
 ```
 
-本仓库本地构建了一份可直接安装的副本：`dist/HugStatus-v1.0.0.apk`。
+本仓库本地构建了一份可直接安装的副本：`dist/PhoneStatusProbe-v1.0.0.apk`。
 
 ## 项目结构
 
 ```text
-app/src/main/java/top/hugstars/status/
-├── HugStatusApp.kt              # Application + AppGraph 单例容器
+app/src/main/java/top/hugstars/phonestatus/
+├── PhoneStatusApp.kt              # Application + AppGraph 单例容器
 ├── MainActivity.kt              # 单 Activity + Compose 入口 + 权限跳转
 ├── StatusViewModel.kt           # 配置、预览、上传、日志状态
 ├── StatusUploadManager.kt       # 采集 -> 上传 -> 日志协调

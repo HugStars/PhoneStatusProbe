@@ -1,4 +1,4 @@
-package top.hugstars.status
+package top.hugstars.phonestatus
 
 import android.content.ComponentName
 import android.content.Context

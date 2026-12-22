@@ -1,11 +1,11 @@
-package top.hugstars.status
+package top.hugstars.phonestatus
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import top.hugstars.status.config.AppConfig
-import top.hugstars.status.config.CollectItem
-import top.hugstars.status.net.StatusUploader
+import top.hugstars.phonestatus.config.AppConfig
+import top.hugstars.phonestatus.config.CollectItem
+import top.hugstars.phonestatus.net.StatusUploader
 
 /**
  * 纯逻辑单元测试

@@ -1,4 +1,4 @@
-package top.hugstars.status.work
+package top.hugstars.phonestatus.work
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,7 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import top.hugstars.status.AppGraph
+import top.hugstars.phonestatus.AppGraph
 
 /**
  * 定时采集闹钟接收器

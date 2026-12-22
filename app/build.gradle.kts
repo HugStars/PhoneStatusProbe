@@ -26,11 +26,11 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     rootProject.file(releaseStoreFile).isFile
 
 android {
-    namespace = "top.hugstars.status"
+    namespace = "top.hugstars.phonestatus"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "top.hugstars.status"
+        applicationId = "top.hugstars.phonestatus"
         minSdk = 29
         targetSdk = 34
         versionCode = 1

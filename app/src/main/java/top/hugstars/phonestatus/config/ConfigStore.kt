@@ -1,4 +1,4 @@
-package top.hugstars.status.config
+package top.hugstars.phonestatus.config
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +69,7 @@ class ConfigStore(context: Context) {
     }
 
     private companion object {
-        const val PREFS_NAME = "hugstatus_config"
+        const val PREFS_NAME = "phonestatus_config"
         const val KEY_AUTO = "auto_collect_enabled"
         const val KEY_INTERVAL = "interval_minutes"
         const val KEY_ENDPOINT = "endpoint_url"

@@ -1,4 +1,4 @@
-package top.hugstars.status.ui
+package top.hugstars.phonestatus.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,11 +47,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.hugstars.status.R
-import top.hugstars.status.config.CollectItem
-import top.hugstars.status.collect.PermissionState
-import top.hugstars.status.config.AppConfig
-import top.hugstars.status.data.HistoryState
+import top.hugstars.phonestatus.R
+import top.hugstars.phonestatus.config.CollectItem
+import top.hugstars.phonestatus.collect.PermissionState
+import top.hugstars.phonestatus.config.AppConfig
+import top.hugstars.phonestatus.data.HistoryState
 import java.util.Locale
 
 /**
@@ -89,7 +89,7 @@ fun DashboardScreen(
                 AppMark()
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("HugStatus", color = colors.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("手机状态探测", color = colors.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "本地采集 · 自主上传",
                         color = colors.textSecondary,

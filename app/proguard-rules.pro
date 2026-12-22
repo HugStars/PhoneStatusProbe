@@ -4,9 +4,9 @@
 }
 
 # 保留通知监听服务与广播接收器（清单已声明，R8 默认保留，这里做显式保护）
--keep class top.hugstars.status.collect.MediaNotificationListener { *; }
--keep class top.hugstars.status.work.CollectAlarmReceiver { *; }
--keep class top.hugstars.status.work.BootReceiver { *; }
+-keep class top.hugstars.phonestatus.collect.MediaNotificationListener { *; }
+-keep class top.hugstars.phonestatus.work.CollectAlarmReceiver { *; }
+-keep class top.hugstars.phonestatus.work.BootReceiver { *; }
 
 # 移除 debug 日志调用，压缩体积
 -assumenosideeffects class android.util.Log {

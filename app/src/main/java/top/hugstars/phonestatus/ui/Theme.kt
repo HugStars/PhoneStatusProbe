@@ -1,4 +1,4 @@
-package top.hugstars.status.ui
+package top.hugstars.phonestatus.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +106,7 @@ private val AppTypography = Typography(
  * @param content 页面内容
  */
 @Composable
-fun HugStatusTheme(
+fun PhoneStatusTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {

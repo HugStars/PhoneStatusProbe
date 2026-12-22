@@ -1,4 +1,4 @@
-package top.hugstars.status.collect
+package top.hugstars.phonestatus.collect
 
 import android.service.notification.NotificationListenerService
 

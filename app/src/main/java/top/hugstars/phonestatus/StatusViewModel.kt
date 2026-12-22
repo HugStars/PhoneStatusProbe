@@ -1,4 +1,4 @@
-package top.hugstars.status
+package top.hugstars.phonestatus
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -12,15 +12,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import top.hugstars.status.config.CollectItem
-import top.hugstars.status.collect.PermissionState
-import top.hugstars.status.collect.Permissions
-import top.hugstars.status.collect.StatusCollector
-import top.hugstars.status.config.AppConfig
-import top.hugstars.status.config.ConfigStore
-import top.hugstars.status.data.HistoryState
-import top.hugstars.status.net.StatusUploader
-import top.hugstars.status.work.ScheduleManager
+import top.hugstars.phonestatus.config.CollectItem
+import top.hugstars.phonestatus.collect.PermissionState
+import top.hugstars.phonestatus.collect.Permissions
+import top.hugstars.phonestatus.collect.StatusCollector
+import top.hugstars.phonestatus.config.AppConfig
+import top.hugstars.phonestatus.config.ConfigStore
+import top.hugstars.phonestatus.data.HistoryState
+import top.hugstars.phonestatus.net.StatusUploader
+import top.hugstars.phonestatus.work.ScheduleManager
 
 /**
  * 应用主 ViewModel
@@ -183,7 +183,7 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         LauncherIconManager.apply(app, hidden)
         configStore.update { it.copy(hideLauncherIcon = hidden) }
         _messages.tryEmit(
-            if (hidden) "已隐藏桌面图标，可从系统设置 → 应用 → HugStatus → 打开进入" else "桌面图标已恢复"
+            if (hidden) "已隐藏桌面图标，可从系统设置 → 应用 → 手机状态探测 → 打开进入" else "桌面图标已恢复"
         )
     }
 

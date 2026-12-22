@@ -1,4 +1,4 @@
-package top.hugstars.status.data
+package top.hugstars.phonestatus.data
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -197,7 +197,7 @@ class HistoryStore(context: Context) {
     }
 
     private companion object {
-        const val PREFS_NAME = "hugstatus_history"
+        const val PREFS_NAME = "phonestatus_history"
         const val KEY_ATTEMPTS = "attempts"
         const val KEY_SUCCESS = "success"
         const val KEY_FAILURE = "failure"

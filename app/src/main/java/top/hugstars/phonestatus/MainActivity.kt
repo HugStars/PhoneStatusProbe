@@ -1,4 +1,4 @@
-package top.hugstars.status
+package top.hugstars.phonestatus
 
 import android.Manifest
 import android.app.ActivityManager
@@ -43,16 +43,16 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import top.hugstars.status.config.CollectItem
-import top.hugstars.status.collect.Permissions
-import top.hugstars.status.config.AppConfig
-import top.hugstars.status.ui.BottomNav
-import top.hugstars.status.ui.DashboardScreen
-import top.hugstars.status.ui.GradientBackground
-import top.hugstars.status.ui.HugStatusTheme
-import top.hugstars.status.ui.LogsScreen
-import top.hugstars.status.ui.MainTab
-import top.hugstars.status.ui.SettingsScreen
+import top.hugstars.phonestatus.config.CollectItem
+import top.hugstars.phonestatus.collect.Permissions
+import top.hugstars.phonestatus.config.AppConfig
+import top.hugstars.phonestatus.ui.BottomNav
+import top.hugstars.phonestatus.ui.DashboardScreen
+import top.hugstars.phonestatus.ui.GradientBackground
+import top.hugstars.phonestatus.ui.PhoneStatusTheme
+import top.hugstars.phonestatus.ui.LogsScreen
+import top.hugstars.phonestatus.ui.MainTab
+import top.hugstars.phonestatus.ui.SettingsScreen
 
 /**
  * 单 Activity + Compose 入口
@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                         CollectItem.EARPHONE -> if (!Permissions.hasBluetoothConnect(context)) requestBluetooth()
                         CollectItem.MEDIA -> if (!Permissions.hasNotificationAccess(context)) {
                             openNotificationAccess()
-                            vm.showMessage("请开启 HugStatus 的通知使用权")
+                            vm.showMessage("请开启手机状态探测的通知使用权")
                         }
                         CollectItem.HEART_RATE -> requestHealth()
                         else -> Unit
@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            HugStatusTheme {
+            PhoneStatusTheme {
                 GradientBackground {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(

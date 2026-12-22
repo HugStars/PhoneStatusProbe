@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">HugStatus</string>
-    <string name="media_listener_label">HugStatus 媒体信息</string>
+    <string name="app_name">手机状态探测</string>
+    <string name="media_listener_label">手机状态探测 媒体信息</string>
 </resources>

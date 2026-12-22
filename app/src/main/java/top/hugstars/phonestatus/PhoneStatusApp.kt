@@ -1,9 +1,9 @@
-package top.hugstars.status
+package top.hugstars.phonestatus
 
 import android.app.Application
 import android.content.Context
-import top.hugstars.status.config.ConfigStore
-import top.hugstars.status.data.HistoryStore
+import top.hugstars.phonestatus.config.ConfigStore
+import top.hugstars.phonestatus.data.HistoryStore
 
 /**
  * 全局单例容器，供 Activity、ViewModel 与后台接收器共享
@@ -37,7 +37,7 @@ object AppGraph {
 /**
  * 应用入口
  */
-class HugStatusApp : Application() {
+class PhoneStatusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.init(this)

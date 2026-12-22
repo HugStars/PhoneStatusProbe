@@ -1,4 +1,4 @@
-package top.hugstars.status.ui
+package top.hugstars.phonestatus.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,10 +53,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.hugstars.status.BuildConfig
-import top.hugstars.status.R
-import top.hugstars.status.collect.PermissionState
-import top.hugstars.status.config.AppConfig
+import top.hugstars.phonestatus.BuildConfig
+import top.hugstars.phonestatus.R
+import top.hugstars.phonestatus.collect.PermissionState
+import top.hugstars.phonestatus.config.AppConfig
 
 /**
  * 设置页：上传接口、后台行为、权限中心与关于
@@ -249,7 +249,7 @@ fun SettingsScreen(
                         Text("隐藏桌面图标", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "隐藏后可从系统设置 → 应用 → HugStatus → 打开进入",
+                            "隐藏后可从系统设置 → 应用 → 手机状态探测 → 打开进入",
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )
@@ -392,7 +392,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("HugStatus", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("手机状态探测", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(
                             "版本 ${BuildConfig.VERSION_NAME} · 本地采集与上传",
                             color = colors.textSecondary,
@@ -422,10 +422,10 @@ fun SettingsScreen(
             title = { Text("隐藏桌面图标？") },
             text = {
                 Text(
-                    "隐藏后桌面启动器中的 HugStatus 图标会消失。\n\n" +
-                        "之后可以打开：系统设置 → 应用 → HugStatus → 打开。\n" +
+                    "隐藏后桌面启动器中的手机状态探测图标会消失。\n\n" +
+                        "之后可以打开：系统设置 → 应用 → 手机状态探测 → 打开。\n" +
                         "若同时开启了“在最近任务中隐藏”，仍然可以通过上述入口进入设置恢复。\n\n" +
-                        "也可用 adb 恢复：\nadb shell pm enable top.hugstars.status/.LauncherAlias"
+                        "也可用 adb 恢复：\nadb shell pm enable top.hugstars.phonestatus/.LauncherAlias"
                 )
             },
             confirmButton = {

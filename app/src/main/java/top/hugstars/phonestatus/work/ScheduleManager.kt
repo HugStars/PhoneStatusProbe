@@ -1,18 +1,18 @@
-package top.hugstars.status.work
+package top.hugstars.phonestatus.work
 
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import top.hugstars.status.config.AppConfig
+import top.hugstars.phonestatus.config.AppConfig
 
 /**
  * 基于 AlarmManager 的定时采集调度器
  */
 object ScheduleManager {
     private const val REQUEST_CODE = 1001
-    private const val PREFS_NAME = "hugstatus_runtime"
+    private const val PREFS_NAME = "phonestatus_runtime"
     private const val KEY_NEXT_ALARM = "next_alarm_at"
 
     /**
@@ -67,5 +67,5 @@ object ScheduleManager {
             .apply()
     }
 
-    const val ACTION_COLLECT = "top.hugstars.status.action.COLLECT"
+    const val ACTION_COLLECT = "top.hugstars.phonestatus.action.COLLECT"
 }

@@ -1,4 +1,4 @@
-package top.hugstars.status.config
+package top.hugstars.phonestatus.config
 
 /**
  * 可独立开关的采集项

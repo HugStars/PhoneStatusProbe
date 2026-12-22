@@ -1,10 +1,10 @@
-package top.hugstars.status
+package top.hugstars.phonestatus
 
 import android.content.Context
 import android.os.SystemClock
-import top.hugstars.status.collect.CollectSnapshot
-import top.hugstars.status.collect.StatusCollector
-import top.hugstars.status.net.StatusUploader
+import top.hugstars.phonestatus.collect.CollectSnapshot
+import top.hugstars.phonestatus.collect.StatusCollector
+import top.hugstars.phonestatus.net.StatusUploader
 import org.json.JSONObject
 
 /**

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HugStatus"
+rootProject.name = "PhoneStatusProbe"
 include(":app")

@@ -1,4 +1,4 @@
-package top.hugstars.status.collect
+package top.hugstars.phonestatus.collect
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -28,8 +28,8 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import org.json.JSONObject
-import top.hugstars.status.config.AppConfig
-import top.hugstars.status.config.CollectItem
+import top.hugstars.phonestatus.config.AppConfig
+import top.hugstars.phonestatus.config.CollectItem
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
