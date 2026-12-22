@@ -10,11 +10,16 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
 
 /**
  * 当前权限与系统能力快照
+ * @property healthConnectBackgroundSupported 是否支持 Health Connect 后台读取权限
+ * @property healthConnectBackgroundGranted 是否已授予后台读取权限
+ * @property healthConnectHistorySupported 是否支持读取 30 天以前历史数据权限
  */
 data class PermissionState(
     val foregroundLocation: Boolean = false,
@@ -24,9 +29,32 @@ data class PermissionState(
     val mediaAccess: Boolean = false,
     val healthConnectAvailable: Boolean = false,
     val healthConnectPermission: Boolean = false,
+    val healthConnectBackgroundSupported: Boolean = false,
+    val healthConnectBackgroundGranted: Boolean = false,
+    val healthConnectHistorySupported: Boolean = false,
     val exactAlarm: Boolean = false,
     val ignoreBatteryOptimization: Boolean = false
 )
+
+/**
+ * Health Connect 心率权限细项状态
+ * @property available Health Connect 是否可用
+ * @property heartRateGranted 是否已授予心率读取权限
+ * @property backgroundSupported 是否支持后台读取权限
+ * @property backgroundGranted 是否已授予后台读取权限
+ * @property historySupported 是否支持历史数据权限
+ */
+data class HealthConnectPermissionState(
+    val available: Boolean = false,
+    val heartRateGranted: Boolean = false,
+    val backgroundSupported: Boolean = false,
+    val backgroundGranted: Boolean = false,
+    val historySupported: Boolean = false
+) {
+    /** 是否已具备前台与后台采集心率的完整权限 */
+    val ready: Boolean
+        get() = available && heartRateGranted && (!backgroundSupported || backgroundGranted)
+}
 
 /**
  * 权限与系统设置检查工具
@@ -114,23 +142,39 @@ object Permissions {
     }
 
     /**
-     * 检查 Health Connect 是否可用以及心率读取权限
+     * 检查 Health Connect 是否可用、心率读取及后台读取权限
      * @param context 应用上下文
-     * @returns 可用性与权限状态
+     * @returns Health Connect 权限细项状态
      */
-    suspend fun hasHealthConnectPermission(context: Context): Pair<Boolean, Boolean> {
+    @OptIn(ExperimentalFeatureAvailabilityApi::class)
+    suspend fun healthConnectState(context: Context): HealthConnectPermissionState {
         val available = runCatching {
             HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
         }.getOrDefault(false)
-        if (!available) return false to false
-        val permission = HealthPermission.getReadPermission(HeartRateRecord::class)
+        if (!available) return HealthConnectPermissionState()
+        val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
+            ?: return HealthConnectPermissionState(available = true)
         val granted = runCatching {
-            HealthConnectClient.getOrCreate(context)
-                .permissionController
-                .getGrantedPermissions()
-                .contains(permission)
-        }.getOrDefault(false)
-        return true to granted
+            client.permissionController.getGrantedPermissions()
+        }.getOrDefault(emptySet())
+        val features = runCatching { client.features }.getOrNull()
+        val backgroundSupported = features?.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        val historySupported = features?.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        return HealthConnectPermissionState(
+            available = true,
+            heartRateGranted = granted.contains(
+                HealthPermission.getReadPermission(HeartRateRecord::class)
+            ),
+            backgroundSupported = backgroundSupported,
+            backgroundGranted = granted.contains(
+                HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+            ),
+            historySupported = historySupported
+        )
     }
 
     /**
@@ -139,15 +183,18 @@ object Permissions {
      * @returns 权限快照
      */
     suspend fun snapshot(context: Context): PermissionState {
-        val (hcAvailable, hcGranted) = hasHealthConnectPermission(context)
+        val health = healthConnectState(context)
         return PermissionState(
             foregroundLocation = hasForegroundLocation(context),
             backgroundLocation = hasBackgroundLocation(context),
             phoneState = hasPhoneState(context),
             bluetoothConnect = hasBluetoothConnect(context),
             mediaAccess = hasNotificationAccess(context),
-            healthConnectAvailable = hcAvailable,
-            healthConnectPermission = hcGranted,
+            healthConnectAvailable = health.available,
+            healthConnectPermission = health.ready,
+            healthConnectBackgroundSupported = health.backgroundSupported,
+            healthConnectBackgroundGranted = health.backgroundGranted,
+            healthConnectHistorySupported = health.historySupported,
             exactAlarm = canScheduleExactAlarms(context),
             ignoreBatteryOptimization = isIgnoringBatteryOptimizations(context)
         )

@@ -3,12 +3,15 @@ package top.hugstars.phonestatus.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -16,13 +19,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -37,12 +44,14 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,15 +66,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +100,111 @@ fun WashCanvas(content: @Composable BoxScope.() -> Unit) {
             .background(LocalAppColors.current.canvas),
         content = content
     )
+}
+
+/**
+ * 顶部固定毛玻璃标题栏，背景延伸到状态栏区域
+ * @param title 页面标题
+ * @param subtitle 页面副标题
+ * @param modifier 外层修饰
+ * @param actions 右侧操作按钮
+ */
+@Composable
+fun WashTopBar(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    actions: (@Composable RowScope.() -> Unit)? = null
+) {
+    val colors = LocalAppColors.current
+    val glassBrush = Brush.verticalGradient(
+        listOf(
+            colors.glass.copy(alpha = 0.88f),
+            colors.glass.copy(alpha = 0.72f)
+        )
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(glassBrush)
+            .drawBehind {
+                val y = size.height - 1.dp.toPx()
+                drawLine(
+                    color = colors.line,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            .statusBarsPadding()
+            .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 26.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (actions != null) {
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = actions
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 沉浸式页面骨架：固定毛玻璃标题栏覆盖在滚动内容之上
+ * @param title 页面标题
+ * @param subtitle 页面副标题
+ * @param actions 右侧操作按钮
+ * @param content 页面内容，参数为内容顶部需要留出的内边距
+ */
+@Composable
+fun WashPageScaffold(
+    title: String,
+    subtitle: String,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable (topPadding: Dp) -> Unit
+) {
+    val density = LocalDensity.current
+    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    var headerHeightPx by remember { mutableStateOf(0) }
+    val headerHeight = if (headerHeightPx > 0) {
+        with(density) { headerHeightPx.toDp() }
+    } else {
+        statusTop + 64.dp
+    }
+    Box(Modifier.fillMaxSize()) {
+        content(headerHeight + 14.dp)
+        WashTopBar(
+            title = title,
+            subtitle = subtitle,
+            actions = actions,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { headerHeightPx = it.height }
+        )
+    }
 }
 
 /**
@@ -386,11 +504,14 @@ fun WashSwitch(
         targetValue = if (checked) 1f else 0.667f,
         label = "wash_switch_scale"
     )
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(width = 48.dp, height = 36.dp)
             .toggleable(
                 value = checked,
+                interactionSource = interactionSource,
+                indication = null,
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
@@ -765,85 +886,173 @@ fun WashDialog(
     )
 }
 
+/** 页签 / 分段控件选项 */
+@Immutable
+data class WashTabOption(val label: String, val icon: ImageVector? = null)
+
+/**
+ * 带滑动指示器的 WashUI 分段页签
+ * @param options 选项列表
+ * @param selectedIndex 当前选中索引
+ * @param onSelect 选择回调
+ * @param modifier 外层修饰
+ * @param height 内容高度
+ * @param compact 是否紧凑字号与图标
+ * @param containerColor 容器背景色，默认使用语义软底色
+ * @param containerBrush 容器渐变背景，设置后优先于 containerColor
+ * @param borderColor 容器描边色，默认使用细分隔线色
+ */
+@Composable
+fun WashSlidingTabs(
+    options: List<WashTabOption>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 36.dp,
+    compact: Boolean = true,
+    containerColor: Color? = null,
+    containerBrush: Brush? = null,
+    borderColor: Color? = null
+) {
+    if (options.isEmpty()) return
+    val colors = LocalAppColors.current
+    val shape = RoundedCornerShape(999.dp)
+    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .then(
+                if (containerBrush != null) {
+                    Modifier.background(containerBrush)
+                } else {
+                    Modifier.background(containerColor ?: colors.soft)
+                }
+            )
+            .border(1.dp, borderColor ?: colors.line, shape)
+            .padding(4.dp)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            val gap = 4.dp
+            val itemWidth = (maxWidth - gap * (options.size - 1)) / options.size
+            val offset by animateDpAsState(
+                targetValue = (itemWidth + gap) * safeIndex,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                label = "wash_tab_indicator_offset"
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = offset)
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(colors.highlight)
+            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                options.forEachIndexed { index, option ->
+                    val active = index == safeIndex
+                    val tint by animateColorAsState(
+                        targetValue = if (active) colors.onHighlight else colors.textSecondary,
+                        label = "wash_tab_tint"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(shape)
+                            .clickable { onSelect(index) },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (option.icon != null) {
+                            Icon(
+                                imageVector = option.icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(if (compact) 15.dp else 18.dp)
+                            )
+                            Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
+                        }
+                        Text(
+                            text = option.label,
+                            color = tint,
+                            fontSize = if (compact) 12.sp else 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** 底部导航页签 */
 enum class MainTab(val label: String, val icon: ImageVector) {
     DASHBOARD("状态", Icons.Outlined.Dashboard),
     LOGS("日志", Icons.AutoMirrored.Outlined.ReceiptLong),
+    RUNTIME("运行", Icons.Outlined.Memory),
     SETTINGS("设置", Icons.Outlined.Tune)
 }
 
 /**
- * WashUI 移动端悬浮胶囊底部导航
+ * WashUI 移动端悬浮胶囊底部导航：无阴影、半透明磨砂背景、滑动指示器
  * @param selected 当前选中页
  * @param onSelect 切换回调
  */
 @Composable
 fun BottomNav(selected: MainTab, onSelect: (MainTab) -> Unit) {
     val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(999.dp)
-    Row(
+    val tabs = MainTab.values()
+    val options = remember {
+        tabs.map { WashTabOption(label = it.label, icon = it.icon) }
+    }
+    val glassBrush = Brush.verticalGradient(
+        listOf(
+            colors.glass.copy(alpha = 0.82f),
+            colors.glass.copy(alpha = 0.66f)
+        )
+    )
+    WashSlidingTabs(
+        options = options,
+        selectedIndex = selected.ordinal,
+        onSelect = { onSelect(tabs[it]) },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-            .shadow(10.dp, shape, clip = false)
-            .clip(shape)
-            .background(colors.surface.copy(alpha = 0.96f))
-            .border(1.dp, colors.line, shape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MainTab.values().forEach { tab ->
-            val active = tab == selected
-            val background by animateColorAsState(
-                targetValue = if (active) colors.navActive else Color.Transparent,
-                label = "nav_item_bg"
-            )
-            val tint by animateColorAsState(
-                targetValue = if (active) colors.onNavActive else colors.textSecondary,
-                label = "nav_item_tint"
-            )
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(shape)
-                    .background(background)
-                    .clickable { onSelect(tab) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = tab.icon,
-                    contentDescription = tab.label,
-                    tint = tint,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = tab.label,
-                    color = tint,
-                    fontSize = 13.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
-        }
-    }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        height = 48.dp,
+        compact = false,
+        containerBrush = glassBrush,
+        borderColor = colors.border
+    )
 }
 
 /**
  * 单行键值展示
  * @param label 左侧标签
  * @param value 右侧值
+ * @param valueColor 右侧文字颜色，默认使用正文色
+ * @param onClick 可选点击事件
  */
 @Composable
-fun KeyValueRow(label: String, value: String) {
+fun KeyValueRow(
+    label: String,
+    value: String,
+    valueColor: Color? = null,
+    onClick: (() -> Unit)? = null
+) {
     val colors = LocalAppColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = if (onClick != null) 6.dp else 4.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(
@@ -855,7 +1064,7 @@ fun KeyValueRow(label: String, value: String) {
         )
         Text(
             text = value,
-            color = colors.textPrimary,
+            color = valueColor ?: colors.textPrimary,
             fontSize = 13.sp,
             lineHeight = 20.sp,
             modifier = Modifier.weight(1f)

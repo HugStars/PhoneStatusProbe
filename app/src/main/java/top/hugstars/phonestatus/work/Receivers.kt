@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import top.hugstars.phonestatus.AppGraph
+import top.hugstars.phonestatus.data.WakeupType
 
 /**
  * 定时采集闹钟接收器
@@ -18,7 +19,12 @@ class CollectAlarmReceiver : BroadcastReceiver() {
         AppGraph.init(context)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                AppGraph.uploadManager.runUpload("schedule")
+                val result = runCatching { AppGraph.uploadManager.runUpload("schedule") }
+                val outcome = result.getOrNull()
+                val success = outcome?.success ?: false
+                val detail = outcome?.message
+                    ?: "闹钟唤醒异常：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                AppGraph.wakeupStore.record(WakeupType.ALARM, success, detail)
             } catch (_: Throwable) {
                 // 单次异常不阻止下一次调度
             } finally {
@@ -35,6 +41,18 @@ class CollectAlarmReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AppGraph.init(context)
-        ScheduleManager.reschedule(context, AppGraph.configStore.state.value)
+        val config = AppGraph.configStore.state.value
+        ScheduleManager.reschedule(context, config)
+        val type = if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            WakeupType.UPDATE
+        } else {
+            WakeupType.BOOT
+        }
+        val detail = if (config.isRunning) {
+            "已恢复定时任务 · 每 ${config.intervalMinutes} 分钟"
+        } else {
+            "自动采集未开启，未安排定时任务"
+        }
+        AppGraph.wakeupStore.record(type, null, detail)
     }
 }

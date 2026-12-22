@@ -24,7 +24,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +54,7 @@ import top.hugstars.phonestatus.ui.DashboardScreen
 import top.hugstars.phonestatus.ui.LogsScreen
 import top.hugstars.phonestatus.ui.MainTab
 import top.hugstars.phonestatus.ui.PhoneStatusTheme
+import top.hugstars.phonestatus.ui.RuntimeScreen
 import top.hugstars.phonestatus.ui.SettingsScreen
 import top.hugstars.phonestatus.ui.WashCanvas
 
@@ -74,9 +74,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val config by vm.config.collectAsStateWithLifecycle()
             val history by vm.history.collectAsStateWithLifecycle()
+            val wakeup by vm.wakeup.collectAsStateWithLifecycle()
+            val runtime by vm.runtime.collectAsStateWithLifecycle()
             val permissions by vm.permissions.collectAsStateWithLifecycle()
             val previews by vm.previews.collectAsStateWithLifecycle()
             val previewIssues by vm.previewIssues.collectAsStateWithLifecycle()
+            val previewUpdatedAt by vm.previewUpdatedAt.collectAsStateWithLifecycle()
+            val refreshing by vm.refreshing.collectAsStateWithLifecycle()
             val busy by vm.busy.collectAsStateWithLifecycle()
             val nextAlarmAt by vm.nextAlarmAt.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
@@ -105,7 +109,14 @@ class MainActivity : ComponentActivity() {
             ) { granted ->
                 vm.refreshSystemState()
                 vm.refreshPreview()
-                if (granted.isNotEmpty()) vm.showMessage("Health Connect 权限已更新") else vm.showMessage("未授权心率读取")
+                val heartRead = HealthPermission.getReadPermission(HeartRateRecord::class)
+                val backgroundGranted = !permissions.healthConnectBackgroundSupported ||
+                    granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+                when {
+                    !granted.contains(heartRead) -> vm.showMessage("未授权心率读取")
+                    backgroundGranted -> vm.showMessage("Health Connect 心率与后台读取权限已更新")
+                    else -> vm.showMessage("已授权心率，后台读取权限未开启")
+                }
             }
 
             LaunchedEffect(Unit) {
@@ -124,6 +135,7 @@ class MainActivity : ComponentActivity() {
                     if (event == Lifecycle.Event.ON_RESUME) {
                         vm.refreshSystemState()
                         vm.refreshPreview()
+                        vm.refreshRuntimeInfo()
                         applyHideFromRecents(config.hideFromRecents)
                     }
                 }
@@ -191,8 +203,16 @@ class MainActivity : ComponentActivity() {
                 if (!available) {
                     vm.showMessage("当前设备未启用 Health Connect")
                 } else {
-                    val permission = HealthPermission.getReadPermission(HeartRateRecord::class)
-                    healthLauncher.launch(setOf(permission))
+                    val permissionSet = buildSet {
+                        add(HealthPermission.getReadPermission(HeartRateRecord::class))
+                        if (permissions.healthConnectBackgroundSupported) {
+                            add(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+                        }
+                        if (permissions.healthConnectHistorySupported) {
+                            add(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
+                        }
+                    }
+                    healthLauncher.launch(permissionSet)
                 }
                 Unit
             }
@@ -241,13 +261,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val onHideLauncherIconChange: (Boolean) -> Unit = { hidden ->
+                vm.setHideLauncherIcon(hidden)
+                if (hidden) {
+                    QuickTileHelper.requestAddTile(this@MainActivity)
+                }
+            }
+            val onAddQuickTile = { QuickTileHelper.requestAddTile(this@MainActivity) }
+
             PhoneStatusTheme(darkTheme = darkTheme) {
                 WashCanvas {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
+                            modifier = Modifier.fillMaxSize()
                         ) {
                             AnimatedContent(
                                 targetState = tab,
@@ -263,13 +289,16 @@ class MainActivity : ComponentActivity() {
                                         history = history,
                                         nextAlarmAt = nextAlarmAt,
                                         busy = busy,
+                                        refreshing = refreshing,
+                                        previewUpdatedAt = previewUpdatedAt,
                                         onAutoToggle = vm::setAutoCollectEnabled,
                                         onItemToggle = onItemToggle,
                                         onUploadNow = vm::uploadNow,
                                         onRefresh = {
                                             vm.refreshSystemState()
+                                            vm.refreshRuntimeInfo()
                                             vm.refreshPreview()
-                                            vm.showMessage("已刷新")
+                                            vm.showMessage("正在刷新采集预览（不会上传）")
                                         },
                                         onCycleTheme = vm::cycleThemeMode,
                                         onOpenPermissions = { tab = MainTab.SETTINGS },
@@ -280,13 +309,20 @@ class MainActivity : ComponentActivity() {
                                         history = history,
                                         onClearLogs = vm::clearLogs
                                     )
+                                    MainTab.RUNTIME -> RuntimeScreen(
+                                        runtime = runtime,
+                                        wakeup = wakeup,
+                                        nextAlarmAt = nextAlarmAt,
+                                        onRefresh = vm::refreshRuntimeInfo
+                                    )
                                     MainTab.SETTINGS -> SettingsScreen(
                                         config = config,
                                         permissions = permissions,
                                         nextAlarmAt = nextAlarmAt,
                                         onSaveUploadSettings = vm::saveUploadSettings,
                                         onHideRecentsChange = vm::setHideFromRecents,
-                                        onHideLauncherIconChange = vm::setHideLauncherIcon,
+                                        onHideLauncherIconChange = onHideLauncherIconChange,
+                                        onAddQuickTile = onAddQuickTile,
                                         onThemeModeChange = vm::setThemeMode,
                                         onRequestLocationPermissions = requestLocation,
                                         onRequestPhonePermission = requestPhone,

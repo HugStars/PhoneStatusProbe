@@ -23,6 +23,8 @@ import android.os.Build
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -54,6 +56,9 @@ data class CollectSnapshot(
  */
 object StatusCollector {
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    private const val HEART_RATE_LOOKBACK_DAYS = 29L
+    private const val HEART_RATE_HISTORY_DAYS = 365L
 
     /**
      * 仅采集配置中开启的项目
@@ -70,16 +75,24 @@ object StatusCollector {
         val previews = mutableMapOf<CollectItem, String>()
         val phone = JSONObject()
 
-        collectPhoneBattery(context, config, phone, previews)
-        collectNetwork(context, config, phone, previews)
-        collectLocation(context, config, phone, previews, issues)
-        collectAudio(context, config, phone, previews)
+        runCatching { collectPhoneBattery(context, config, phone, previews) }
+            .onFailure { issues += "手机电量：${reason(it)}" }
+        runCatching { collectNetwork(context, config, phone, previews) }
+            .onFailure { issues += "网络：${reason(it)}" }
+        runCatching { collectLocation(context, config, phone, previews, issues) }
+            .onFailure { issues += "位置：${reason(it)}" }
+        runCatching { collectAudio(context, config, phone, previews) }
+            .onFailure { issues += "音量与勿扰：${reason(it)}" }
         if (phone.length() > 0) payload.put("phone", phone)
 
-        collectEarphone(context, config, payload, previews, issues)
-        collectMedia(context, config, payload, previews, issues)
-        collectWatch(context, config, payload, previews, issues)
-        collectHeartRate(context, config, payload, previews, issues)
+        runCatching { collectEarphone(context, config, payload, previews, issues) }
+            .onFailure { issues += "耳机：${reason(it)}" }
+        runCatching { collectMedia(context, config, payload, previews, issues) }
+            .onFailure { issues += "媒体：${reason(it)}" }
+        runCatching { collectWatch(context, config, payload, previews, issues) }
+            .onFailure { issues += "手表：${reason(it)}" }
+        runCatching { collectHeartRate(context, config, payload, previews, issues) }
+            .onFailure { issues += "心率：${reason(it)}" }
 
         return CollectSnapshot(
             payload = payload,
@@ -87,6 +100,16 @@ object StatusCollector {
             previews = previews,
             hasUploadableData = payload.length() > 2
         )
+    }
+
+    /**
+     * 提取简短的异常原因，用于预览提示
+     * @param error 异常
+     * @returns 异常描述
+     */
+    private fun reason(error: Throwable): String {
+        val message = error.message?.trim().orEmpty()
+        return (message.ifBlank { error.javaClass.simpleName }).take(80)
     }
 
     /**
@@ -569,8 +592,9 @@ object StatusCollector {
     }
 
     /**
-     * 从 Health Connect 读取最近 24 小时的最新心率
+     * 从 Health Connect 读取近 30 天最新心率，兼容后台定时采集
      */
+    @OptIn(ExperimentalFeatureAvailabilityApi::class)
     private suspend fun collectHeartRate(
         context: Context,
         config: AppConfig,
@@ -585,26 +609,49 @@ object StatusCollector {
         if (!available) {
             issues += "心率：Health Connect 不可用"
             previews[CollectItem.HEART_RATE] = "Health Connect 不可用"
+            payload.put("heart_rate", JSONObject.NULL)
             return
         }
         val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
         if (client == null) {
             issues += "心率：Health Connect 初始化失败"
             previews[CollectItem.HEART_RATE] = "Health Connect 不可用"
+            payload.put("heart_rate", JSONObject.NULL)
             return
         }
-        val permission = HealthPermission.getReadPermission(HeartRateRecord::class)
-        val granted = runCatching {
-            client.permissionController.getGrantedPermissions().contains(permission)
-        }.getOrDefault(false)
-        if (!granted) {
+        val permissions = runCatching {
+            client.permissionController.getGrantedPermissions()
+        }.getOrElse { error ->
+            issues += "心率：读取权限状态失败（${reason(error)}）"
+            previews[CollectItem.HEART_RATE] = "读取权限失败"
+            payload.put("heart_rate", JSONObject.NULL)
+            return
+        }
+        val readPermission = HealthPermission.getReadPermission(HeartRateRecord::class)
+        if (!permissions.contains(readPermission)) {
             issues += "心率：未授权 Health Connect 读取权限"
             previews[CollectItem.HEART_RATE] = "未授权读取心率"
+            payload.put("heart_rate", JSONObject.NULL)
             return
         }
+        val backgroundSupported = runCatching {
+            client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        }.getOrDefault(false)
+        val backgroundGranted = !backgroundSupported ||
+            permissions.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+        if (!backgroundGranted) {
+            issues += "心率：缺少后台读取权限，请在权限中心重新授权"
+        }
+
+        val historyGranted = permissions.contains(
+            HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+        )
+        val lookbackDays = if (historyGranted) HEART_RATE_HISTORY_DAYS else HEART_RATE_LOOKBACK_DAYS
         val end = Instant.now()
-        val start = end.minus(24, ChronoUnit.HOURS)
-        val response = runCatching {
+        val start = end.minus(lookbackDays, ChronoUnit.DAYS)
+        val readResult = runCatching {
             client.readRecords(
                 ReadRecordsRequest(
                     recordType = HeartRateRecord::class,
@@ -613,10 +660,14 @@ object StatusCollector {
                     pageSize = 20
                 )
             )
-        }.getOrNull()
+        }
+        val response = readResult.getOrNull()
         if (response == null) {
-            issues += "心率：读取 Health Connect 失败"
-            previews[CollectItem.HEART_RATE] = "读取失败"
+            val error = readResult.exceptionOrNull()
+            val suffix = error?.let { "（${reason(it)}）" } ?: ""
+            issues += "心率：读取 Health Connect 失败$suffix"
+            previews[CollectItem.HEART_RATE] = if (!backgroundGranted) "缺少后台权限" else "读取失败"
+            payload.put("heart_rate", JSONObject.NULL)
             return
         }
         val latest = response.records
@@ -624,6 +675,7 @@ object StatusCollector {
             .maxByOrNull { it.time }
         if (latest == null) {
             payload.put("heart_rate", JSONObject.NULL)
+            issues += "心率：暂无 Health Connect 记录，请检查小米运动健康是否开启同步"
             previews[CollectItem.HEART_RATE] = "暂无心率记录"
             return
         }
@@ -632,7 +684,12 @@ object StatusCollector {
             put("bpm", latest.beatsPerMinute)
             put("time", timeMs)
         })
-        val clock = timeFormatter.withZone(ZoneId.systemDefault()).format(latest.time)
-        previews[CollectItem.HEART_RATE] = "${latest.beatsPerMinute} bpm · $clock"
+        val ageMs = (System.currentTimeMillis() - timeMs).coerceAtLeast(0L)
+        val timeText = if (ageMs > 24L * 60L * 60L * 1000L) {
+            dateTimeFormatter.withZone(ZoneId.systemDefault()).format(latest.time)
+        } else {
+            timeFormatter.withZone(ZoneId.systemDefault()).format(latest.time)
+        }
+        previews[CollectItem.HEART_RATE] = "${latest.beatsPerMinute} bpm · $timeText"
     }
 }

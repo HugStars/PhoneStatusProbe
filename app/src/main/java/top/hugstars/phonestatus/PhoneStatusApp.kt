@@ -1,9 +1,11 @@
 package top.hugstars.phonestatus
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import top.hugstars.phonestatus.config.ConfigStore
 import top.hugstars.phonestatus.data.HistoryStore
+import top.hugstars.phonestatus.data.WakeupStore
 
 /**
  * 全局单例容器，供 Activity、ViewModel 与后台接收器共享
@@ -15,6 +17,8 @@ object AppGraph {
     lateinit var configStore: ConfigStore
         private set
     lateinit var historyStore: HistoryStore
+        private set
+    lateinit var wakeupStore: WakeupStore
         private set
     lateinit var uploadManager: StatusUploadManager
         private set
@@ -29,6 +33,7 @@ object AppGraph {
         val app = context.applicationContext
         configStore = ConfigStore(app)
         historyStore = HistoryStore(app)
+        wakeupStore = WakeupStore(app)
         uploadManager = StatusUploadManager(app)
         initialized = true
     }
@@ -42,5 +47,7 @@ class PhoneStatusApp : Application() {
         super.onCreate()
         AppGraph.init(this)
         LauncherIconManager.apply(this, AppGraph.configStore.state.value.hideLauncherIcon)
+        // 清理旧版本隐藏桌面图标时留下的通知栏通知
+        getSystemService(NotificationManager::class.java)?.cancel(1001)
     }
 }

@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import top.hugstars.phonestatus.collect.PermissionState
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.CollectItem
-import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.HistoryState
 import top.hugstars.phonestatus.data.UploadStats
 import java.util.Locale
@@ -66,6 +65,8 @@ fun DashboardScreen(
     history: HistoryState,
     nextAlarmAt: Long,
     busy: Boolean,
+    refreshing: Boolean,
+    previewUpdatedAt: Long,
     onAutoToggle: (Boolean) -> Unit,
     onItemToggle: (CollectItem, Boolean) -> Unit,
     onUploadNow: () -> Unit,
@@ -76,88 +77,65 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit
 ) {
     val missing = missingPermissionHints(config, permissions)
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            DashboardHeader(
-                themeMode = config.themeMode,
-                onCycleTheme = onCycleTheme,
-                onOpenSettings = onOpenSettings
+    WashPageScaffold(
+        title = "手机状态探测",
+        subtitle = "本地采集 · 自主上传",
+        actions = {
+            WashIconButton(
+                icon = themeModeIcon(config.themeMode),
+                contentDescription = "切换主题，当前${config.themeMode.label}",
+                onClick = onCycleTheme
+            )
+            WashIconButton(
+                icon = Icons.Outlined.Settings,
+                contentDescription = "设置",
+                onClick = onOpenSettings
             )
         }
-        item {
-            RunControlCard(
-                config = config,
-                history = history,
-                previewIssues = previewIssues,
-                nextAlarmAt = nextAlarmAt,
-                busy = busy,
-                onAutoToggle = onAutoToggle,
-                onUploadNow = onUploadNow,
-                onRefresh = onRefresh,
-                onOpenSettings = onOpenSettings
-            )
-        }
-        if (missing.isNotEmpty()) {
+    ) { topPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = topPadding,
+                bottom = 132.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             item {
-                MissingPermissionPanel(missing = missing, onClick = onOpenPermissions)
+                RunControlCard(
+                    config = config,
+                    history = history,
+                    previewIssues = previewIssues,
+                    nextAlarmAt = nextAlarmAt,
+                    busy = busy,
+                    refreshing = refreshing,
+                    previewUpdatedAt = previewUpdatedAt,
+                    onAutoToggle = onAutoToggle,
+                    onUploadNow = onUploadNow,
+                    onRefresh = onRefresh,
+                    onOpenSettings = onOpenSettings
+                )
+            }
+            if (missing.isNotEmpty()) {
+                item {
+                    MissingPermissionPanel(missing = missing, onClick = onOpenPermissions)
+                }
+            }
+            item {
+                SectionHeader(
+                    title = "采集项",
+                    subtitle = "关闭后不再采集，也不会出现在上传内容中"
+                )
+            }
+            item {
+                CollectItemGrid(config = config, previews = previews, onToggle = onItemToggle)
+            }
+            item {
+                RecentUploadCard(history = history, onClick = onOpenLogs)
             }
         }
-        item {
-            SectionHeader(
-                title = "采集项",
-                subtitle = "关闭后不再采集，也不会出现在上传内容中"
-            )
-        }
-        item {
-            CollectItemGrid(config = config, previews = previews, onToggle = onItemToggle)
-        }
-        item {
-            RecentUploadCard(history = history, onClick = onOpenLogs)
-        }
-    }
-}
-
-@Composable
-private fun DashboardHeader(
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val colors = LocalAppColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "手机状态探测",
-                color = colors.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 29.sp
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "本地采集 · 自主上传",
-                color = colors.textSecondary,
-                fontSize = 12.sp
-            )
-        }
-        WashIconButton(
-            icon = themeModeIcon(themeMode),
-            contentDescription = "切换主题，当前${themeMode.label}",
-            onClick = onCycleTheme
-        )
-        Spacer(Modifier.width(8.dp))
-        WashIconButton(
-            icon = Icons.Outlined.Settings,
-            contentDescription = "设置",
-            onClick = onOpenSettings
-        )
     }
 }
 
@@ -168,6 +146,8 @@ private fun RunControlCard(
     previewIssues: List<String>,
     nextAlarmAt: Long,
     busy: Boolean,
+    refreshing: Boolean,
+    previewUpdatedAt: Long,
     onAutoToggle: (Boolean) -> Unit,
     onUploadNow: () -> Unit,
     onRefresh: () -> Unit,
@@ -223,11 +203,21 @@ private fun RunControlCard(
                 loading = busy
             )
             WashButton(
-                text = "刷新",
+                text = "刷新预览",
                 onClick = onRefresh,
                 modifier = Modifier.weight(1f),
                 variant = WashButtonVariant.SOFT,
-                icon = Icons.Outlined.Refresh
+                icon = Icons.Outlined.Refresh,
+                loading = refreshing
+            )
+        }
+        if (previewUpdatedAt > 0L) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "采集预览更新于 ${formatTime(previewUpdatedAt, withDate = false)}（不会上传）",
+                color = colors.textTertiary,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
             )
         }
         if (stats.lastAttemptAt > 0L) {

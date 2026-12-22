@@ -7,6 +7,7 @@
 -keep class top.hugstars.phonestatus.collect.MediaNotificationListener { *; }
 -keep class top.hugstars.phonestatus.work.CollectAlarmReceiver { *; }
 -keep class top.hugstars.phonestatus.work.BootReceiver { *; }
+-keep class top.hugstars.phonestatus.QuickEntryTileService { *; }
 
 # 移除 debug 日志调用，压缩体积
 -assumenosideeffects class android.util.Log {

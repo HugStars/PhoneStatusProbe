@@ -3,6 +3,7 @@ package top.hugstars.phonestatus
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,6 +21,9 @@ import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ConfigStore
 import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.HistoryState
+import top.hugstars.phonestatus.data.RuntimeInfoSampler
+import top.hugstars.phonestatus.data.RuntimeSnapshot
+import top.hugstars.phonestatus.data.WakeupState
 import top.hugstars.phonestatus.net.StatusUploader
 import top.hugstars.phonestatus.work.ScheduleManager
 
@@ -38,6 +42,11 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
 
     val history: StateFlow<HistoryState>
 
+    val wakeup: StateFlow<WakeupState>
+
+    private val _runtime = MutableStateFlow(RuntimeSnapshot())
+    val runtime: StateFlow<RuntimeSnapshot> = _runtime.asStateFlow()
+
     private val _permissions = MutableStateFlow(PermissionState())
     val permissions: StateFlow<PermissionState> = _permissions.asStateFlow()
 
@@ -46,6 +55,12 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _previewIssues = MutableStateFlow<List<String>>(emptyList())
     val previewIssues: StateFlow<List<String>> = _previewIssues.asStateFlow()
+
+    private val _previewUpdatedAt = MutableStateFlow(0L)
+    val previewUpdatedAt: StateFlow<Long> = _previewUpdatedAt.asStateFlow()
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -62,7 +77,9 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         AppGraph.init(application)
         config = configStore.state
         history = historyStore.state
+        wakeup = AppGraph.wakeupStore.state
         refreshSystemState()
+        refreshRuntimeInfo()
     }
 
     /**
@@ -76,17 +93,41 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
+     * 刷新内存、存储占用与下次唤醒时间
+     */
+    fun refreshRuntimeInfo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _runtime.value = RuntimeInfoSampler.sample(app)
+            _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
+        }
+    }
+
+    /**
      * 仅预览当前开启的采集项，不上传
      */
     fun refreshPreview() {
         previewJob?.cancel()
-        previewJob = viewModelScope.launch(Dispatchers.IO) {
-            val snapshot = runCatching {
-                StatusCollector.collect(app, configStore.state.value)
-            }.getOrNull() ?: return@launch
-            _previews.value = snapshot.previews
-            _previewIssues.value = snapshot.issues
+        _refreshing.value = true
+        val nextJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            try {
+                val snapshot = runCatching {
+                    StatusCollector.collect(app, configStore.state.value)
+                }.getOrElse { error ->
+                    _previewIssues.value = listOf("预览采集失败：${error.message ?: error.javaClass.simpleName}")
+                    return@launch
+                }
+                _previews.value = snapshot.previews
+                _previewIssues.value = snapshot.issues
+                _previewUpdatedAt.value = System.currentTimeMillis()
+            } finally {
+                if (previewJob === self) {
+                    _refreshing.value = false
+                }
+            }
         }
+        previewJob = nextJob
+        nextJob.start()
     }
 
     /**
@@ -204,7 +245,7 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         LauncherIconManager.apply(app, hidden)
         configStore.update { it.copy(hideLauncherIcon = hidden) }
         _messages.tryEmit(
-            if (hidden) "已隐藏桌面图标，可从系统设置 → 应用 → 手机状态探测 → 打开进入" else "桌面图标已恢复"
+            if (hidden) "已隐藏桌面图标，请通过快捷设置磁贴进入" else "桌面图标已恢复"
         )
     }
 

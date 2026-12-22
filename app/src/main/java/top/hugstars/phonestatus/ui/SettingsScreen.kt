@@ -1,10 +1,6 @@
 package top.hugstars.phonestatus.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +29,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,6 +67,7 @@ fun SettingsScreen(
     onSaveUploadSettings: (endpoint: String, interval: String, timeout: String, source: String) -> String?,
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
+    onAddQuickTile: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onRequestLocationPermissions: () -> Unit,
     onRequestPhonePermission: () -> Unit,
@@ -80,68 +79,64 @@ fun SettingsScreen(
     onRequestIgnoreBatteryOptimization: () -> Unit
 ) {
     var confirmHideLauncherIcon by remember { mutableStateOf(false) }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Column {
-                Text(
-                    text = "设置",
-                    color = LocalAppColors.current.textPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 29.sp
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "外观、上传接口、后台调度与权限管理",
-                    color = LocalAppColors.current.textSecondary,
-                    fontSize = 12.sp
+    WashPageScaffold(
+        title = "设置",
+        subtitle = "外观、上传接口、后台调度与权限管理"
+    ) { topPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = topPadding,
+                bottom = 132.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item { SectionHeader(title = "外观") }
+            item { AppearanceCard(selected = config.themeMode, onSelect = onThemeModeChange) }
+            item { SectionHeader(title = "上传接口与调度") }
+            item { UploadSettingsCard(config = config, onSave = onSaveUploadSettings) }
+            item { SectionHeader(title = "运行方式") }
+            item {
+                RunSettingsCard(
+                    config = config,
+                    nextAlarmAt = nextAlarmAt,
+                    onHideRecentsChange = onHideRecentsChange,
+                    onHideLauncherIconChange = onHideLauncherIconChange,
+                    onAddQuickTile = onAddQuickTile,
+                    onRequestHideLauncherConfirm = { confirmHideLauncherIcon = true }
                 )
             }
+            item { SectionHeader(title = "权限中心", subtitle = "只在使用对应采集项时需要") }
+            item {
+                PermissionsCard(
+                    permissions = permissions,
+                    onRequestLocationPermissions = onRequestLocationPermissions,
+                    onRequestPhonePermission = onRequestPhonePermission,
+                    onRequestBluetoothPermission = onRequestBluetoothPermission,
+                    onOpenNotificationAccess = onOpenNotificationAccess,
+                    onRequestHealthConnect = onRequestHealthConnect,
+                    onOpenBackgroundLocationSettings = onOpenBackgroundLocationSettings,
+                    onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                    onRequestIgnoreBatteryOptimization = onRequestIgnoreBatteryOptimization
+                )
+            }
+            item { SectionHeader(title = "关于") }
+            item { AboutCard() }
         }
-        item { SectionHeader(title = "外观") }
-        item { AppearanceCard(selected = config.themeMode, onSelect = onThemeModeChange) }
-        item { SectionHeader(title = "上传接口与调度") }
-        item { UploadSettingsCard(config = config, onSave = onSaveUploadSettings) }
-        item { SectionHeader(title = "运行方式") }
-        item {
-            RunSettingsCard(
-                config = config,
-                nextAlarmAt = nextAlarmAt,
-                onHideRecentsChange = onHideRecentsChange,
-                onHideLauncherIconChange = onHideLauncherIconChange,
-                onRequestHideLauncherConfirm = { confirmHideLauncherIcon = true }
-            )
-        }
-        item { SectionHeader(title = "权限中心", subtitle = "只在使用对应采集项时需要") }
-        item {
-            PermissionsCard(
-                permissions = permissions,
-                onRequestLocationPermissions = onRequestLocationPermissions,
-                onRequestPhonePermission = onRequestPhonePermission,
-                onRequestBluetoothPermission = onRequestBluetoothPermission,
-                onOpenNotificationAccess = onOpenNotificationAccess,
-                onRequestHealthConnect = onRequestHealthConnect,
-                onOpenBackgroundLocationSettings = onOpenBackgroundLocationSettings,
-                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
-                onRequestIgnoreBatteryOptimization = onRequestIgnoreBatteryOptimization
-            )
-        }
-        item { SectionHeader(title = "关于") }
-        item { AboutCard() }
     }
 
     if (confirmHideLauncherIcon) {
         WashDialog(
             title = "隐藏桌面图标？",
             message = "隐藏后桌面启动器中的手机状态探测图标会消失。\n\n" +
-                "之后可以打开：系统设置 → 应用 → 手机状态探测 → 打开。\n" +
-                "若同时开启了“在最近任务中隐藏”，仍然可以通过上述入口进入设置恢复。\n\n" +
-                "也可用 adb 恢复：\nadb shell pm enable top.hugstars.phonestatus/.LauncherAlias",
+                "隐藏时会引导在控制中心添加「手机状态探测」磁贴，之后可从控制中心一键进入；" +
+                "也可以在设置 → 运行方式中手动添加磁贴。\n\n" +
+                "若未添加磁贴，也可用 adb 恢复桌面图标：\n" +
+                "adb shell pm enable top.hugstars.phonestatus/.LauncherAlias",
             confirmLabel = "隐藏图标",
+            confirmVariant = WashButtonVariant.DANGER,
             onConfirm = {
                 confirmHideLauncherIcon = false
                 onHideLauncherIconChange(true)
@@ -169,59 +164,14 @@ private fun AppearanceCard(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
             lineHeight = 18.sp
         )
         Spacer(Modifier.height(12.dp))
-        ThemeModeSelector(selected = selected, onSelect = onSelect)
-    }
-}
-
-@Composable
-private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.soft)
-            .border(1.dp, colors.line, shape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        ThemeMode.values().forEach { mode ->
-            val active = mode == selected
-            val background by animateColorAsState(
-                targetValue = if (active) colors.highlight else Color.Transparent,
-                label = "theme_option_bg"
-            )
-            val tint by animateColorAsState(
-                targetValue = if (active) colors.onHighlight else colors.textSecondary,
-                label = "theme_option_tint"
-            )
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .clip(shape)
-                    .background(background)
-                    .clickable { onSelect(mode) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = themeModeIcon(mode),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = mode.label,
-                    color = tint,
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
-        }
+        WashSlidingTabs(
+            options = ThemeMode.values().map {
+                WashTabOption(label = it.label, icon = themeModeIcon(it))
+            },
+            selectedIndex = selected.ordinal,
+            onSelect = { onSelect(ThemeMode.values()[it]) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -333,6 +283,7 @@ private fun RunSettingsCard(
     nextAlarmAt: Long,
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
+    onAddQuickTile: () -> Unit,
     onRequestHideLauncherConfirm: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -353,7 +304,7 @@ private fun RunSettingsCard(
             icon = Icons.Outlined.VisibilityOff,
             tint = colors.helpText,
             title = "隐藏桌面图标",
-            detail = "隐藏后可从系统设置 → 应用 → 手机状态探测 → 打开进入",
+            detail = "隐藏后可通过快捷设置磁贴进入",
             checked = config.hideLauncherIcon,
             onCheckedChange = { checked ->
                 if (checked) {
@@ -362,6 +313,15 @@ private fun RunSettingsCard(
                     onHideLauncherIconChange(false)
                 }
             }
+        )
+        WashDivider()
+        SettingActionRow(
+            icon = Icons.Outlined.Widgets,
+            tint = colors.accentText,
+            title = "快捷设置磁贴",
+            detail = "在控制中心添加一键入口，桌面图标隐藏后也能进入",
+            actionLabel = "添加",
+            onAction = onAddQuickTile
         )
         WashDivider()
         Column(Modifier.padding(vertical = 12.dp)) {
@@ -375,6 +335,49 @@ private fun RunSettingsCard(
                 lineHeight = 17.sp
             )
         }
+    }
+}
+
+@Composable
+private fun SettingActionRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    detail: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconTile(icon = icon, tint = tint, size = 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = detail,
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        WashButton(
+            text = actionLabel,
+            onClick = onAction,
+            variant = WashButtonVariant.LINE,
+            size = WashButtonSize.SM
+        )
     }
 }
 
@@ -480,10 +483,10 @@ private fun PermissionsCard(
         PermissionRow(
             icon = Icons.Outlined.Favorite,
             title = "Health Connect 心率",
-            detail = if (permissions.healthConnectAvailable) {
-                "读取最新心率记录"
-            } else {
-                "设备未安装或未启用 Health Connect"
+            detail = when {
+                !permissions.healthConnectAvailable -> "设备未安装或未启用 Health Connect"
+                !permissions.healthConnectPermission -> "需授权心率读取与后台读取，用于定时采集"
+                else -> "读取最新心率记录，支持后台定时采集"
             },
             granted = permissions.healthConnectPermission,
             actionLabel = if (permissions.healthConnectAvailable) "授权" else "不可用",
@@ -532,23 +535,14 @@ private fun PermissionRow(
         IconTile(icon = icon, tint = tint, size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = colors.textPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(Modifier.width(6.dp))
-                StatusPill(
-                    text = if (granted) "已授权" else "未授权",
-                    color = tint,
-                    showDot = false
-                )
-            }
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = detail,
@@ -557,15 +551,21 @@ private fun PermissionRow(
                 lineHeight = 17.sp
             )
         }
-        if (!granted) {
-            Spacer(Modifier.width(8.dp))
-            WashButton(
-                text = actionLabel,
-                onClick = onAction,
-                variant = WashButtonVariant.LINE,
-                size = WashButtonSize.SM,
-                enabled = actionEnabled
-            )
+        Spacer(Modifier.width(10.dp))
+        if (granted) {
+            StatusPill(text = "已授权", color = tint, showDot = true)
+        } else {
+            Column(horizontalAlignment = Alignment.End) {
+                StatusPill(text = "未授权", color = tint, showDot = true)
+                Spacer(Modifier.height(6.dp))
+                WashButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    variant = WashButtonVariant.LINE,
+                    size = WashButtonSize.SM,
+                    enabled = actionEnabled
+                )
+            }
         }
     }
 }
@@ -573,6 +573,8 @@ private fun PermissionRow(
 @Composable
 private fun AboutCard() {
     val colors = LocalAppColors.current
+    val uriHandler = LocalUriHandler.current
+    val repositoryUrl = "https://github.com/HugStars/PhoneStatusProbe"
     WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -612,6 +614,14 @@ private fun AboutCard() {
         Spacer(Modifier.height(14.dp))
         WashDivider()
         Spacer(Modifier.height(10.dp))
+        KeyValueRow(
+            label = "开源地址",
+            value = repositoryUrl,
+            valueColor = colors.accentText,
+            onClick = {
+                runCatching { uriHandler.openUri(repositoryUrl) }
+            }
+        )
         KeyValueRow("开源协议", "MITNC-1.0（MIT + NO CLAUDE License）")
         KeyValueRow("数据来源", "手机系统 API、本机小米运动健康 Provider、Health Connect")
         KeyValueRow("界面风格", "WashUI（HugStars/WashUI）")

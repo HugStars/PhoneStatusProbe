@@ -6,6 +6,8 @@
 
 手机状态探测（项目名 PhoneStatusProbe）是一个轻量的 Android 本地状态采集与上传 App，面向 HugStars 个人状态面板及类似的自托管场景。
 
+- 开源地址：<https://github.com/HugStars/PhoneStatusProbe>
+
 它只做三件事：**按需采集本机状态、只上传开启的项目、把结果发送到你自己配置的接口**。
 默认不依赖任何云端服务，不集成广告 / 统计 / 推送 SDK，不使用 Shizuku 或 Root。
 
@@ -22,13 +24,15 @@
   - 心率（读取本机 Health Connect 最新记录）
 - **上传接口可配置**：完整 URL 可改，适配任意自建服务
 - **定时上传间隔可配置**：1~1440 分钟，使用系统闹钟后台唤醒
-- **立即上传**：手动触发一次采集与上传
+- **立即上传**：手动触发一次采集并上传
+- **刷新预览**：重新读取当前本地状态，只更新采集项预览，不上传
 - **统计与日志**：总次数、成功、失败、成功率、上次耗时 / 状态码、请求 JSON 与响应内容
+- **运行信息页**：显示当前进程内存 PSS、Java 堆、Native 堆、数据占用、设备内存、进程运行时长，以及累计 / 今日唤醒次数、下次定时唤醒与最近 30 条唤醒记录（定时唤醒 / 开机恢复 / 更新恢复）
 - **权限中心**：按采集项提示并引导开启运行时权限、通知使用权、Health Connect、精确闹钟、后台定位、电池优化
 - **最近任务隐藏开关**
-- **桌面图标隐藏开关**：通过 `LauncherAlias` 启用/禁用桌面图标，带二次确认与恢复提示
+- **桌面图标隐藏开关**：通过 `LauncherAlias` 启用/禁用桌面图标，带二次确认；隐藏后通过控制中心「手机状态探测」快捷设置磁贴进入（开启隐藏时会引导添加磁贴）
 - **主题切换**：亮色 / 暗色 / 跟随系统三态，可在设置页选择，也可点击首页标题栏图标快速循环切换；配置持久化
-- **WashUI 风格 Compose UI**：参考 [WashUI](https://ui.hugstars.top/) 设计语言——灰白画布、24dp 圆角卡片、黑白高亮胶囊按钮、胶囊开关、胶囊标签、悬浮胶囊底部导航与 3dp 输入框焦点环
+- **WashUI 风格 Compose UI**：参考 [WashUI](https://ui.hugstars.top/) 设计语言——灰白画布、24dp 圆角卡片、黑白高亮胶囊按钮、胶囊开关、胶囊标签、3dp 输入框焦点环、固定毛玻璃标题栏与半透明磨砂底部导航（无阴影、带滑动选中动画）
 - **小体积、低占用**：无 XML 布局、无 PNG 图标、无 GMS、无第三方网络库、R8 + 资源压缩、仅 arm64
 
 ## 界面与图标
@@ -37,11 +41,13 @@
   - 亮色：画布 `#EEEEEE`、表面 `#F9F9F9`、文字 `#1A1A1A`、强调色 `#05CFA4`
   - 暗色：画布 `#141414`、表面 `#1E1E1E`、文字 `#F2F2F2`、强调色 `#05CFA4`
   - 卡片 24dp 圆角，按钮 / 标签为胶囊形，控件圆角 8dp，输入框聚焦时 1px 文字色描边 + 3px 焦点环
-  - 开关为 WashUI 44×27 胶囊轨道 + 弹性缩放滑块，选中态使用黑白高亮（不是彩色）
-  - 底部导航为悬浮胶囊，选中项黑白高亮并带过渡动画
+  - 开关为 WashUI 44×27 胶囊轨道 + 弹性缩放滑块，选中态使用黑白高亮（不是彩色），点击无矩形水波纹
+  - 页面标题栏固定在顶部，使用半透明毛玻璃背景并延伸到状态栏区域，滚动内容从标题栏下方穿过
+  - 底部导航为半透明磨砂胶囊（无阴影），选中项黑白高亮带弹性滑动动画；主题模式页签同样使用滑动指示器
+  - 底部四个页签：状态 / 日志 / 运行 / 设置
 - 主题在 `设置 → 外观 → 主题模式` 中三选一（跟随系统 / 亮色 / 暗色）；首页右上角图标按钮可按「跟随系统 → 亮色 → 暗色」循环切换
 - 自适应图标位于 `app/src/main/res/drawable/ic_launcher_*.xml`
-- 图标预览：[`docs/icon.png`](docs/icon.png) / [`docs/icon.svg`](docs/icon.svg)（应用图标：深蓝渐变底 + 白色 H 字母 + 青色心电脉冲 + 状态点）
+- 图标预览：[`docs/icon.png`](docs/icon.png) / [`docs/icon.svg`](docs/icon.svg)（应用图标：深灰到墨绿渐变底 + 青绿色圆角心电脉冲，与 WashUI 同款极简风格）
 
 ## 采集项与权限
 
@@ -54,7 +60,7 @@
 | 耳机状态 | 已连接耳机名称、电量（系统支持时） | BluetoothManager | `BLUETOOTH_CONNECT` |
 | 媒体播放 | 歌名、歌手、专辑、播放/暂停、应用包名 | MediaSessionManager | 通知使用权（`NotificationListenerService`） |
 | 手表电量 | 设备名、电量 | 本机小米运动健康 `content://com.mi.health.provider.device/status` | 无（需安装并登录小米运动健康） |
-| 心率 | 最近 24 小时最新心率、时间 | Android Health Connect | Health Connect `READ_HEART_RATE` 授权 |
+| 心率 | 最新心率、时间（默认回溯近 30 天；授予历史权限后可回溯 1 年） | Android Health Connect | Health Connect `READ_HEART_RATE`、`READ_HEALTH_DATA_IN_BACKGROUND`（后台定时采集必需）、`READ_HEALTH_DATA_HISTORY` |
 
 > 只有对应采集项开启时才会申请 / 使用相关权限；关闭的采集项不采集、也不会出现在上传 JSON 中。
 
@@ -144,17 +150,18 @@
 - 自动采集通过 `AlarmManager` 调度，间隔可设为 1~1440 分钟；默认关闭自动采集，配置好上传地址后手动开启。
 - 有精确闹钟权限时使用 `setExactAndAllowWhileIdle`；未授权时退回 `setAndAllowWhileIdle`，在系统深度省电（Doze）下可能被延后。
 - 开机或应用升级后会通过 `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` 恢复调度。
-- 不使用常驻前台服务，不常驻通知；进程可在后台被回收，到点由闹钟唤醒完成一次采集上传。
+- 正常模式下不使用常驻前台服务，不常驻通知；进程可在后台被回收，到点由闹钟唤醒完成一次采集上传。
 - 建议在权限中心开启「精确闹钟」和「忽略电池优化」，并在系统设置允许自启动（部分国产 ROM 需要）。
+- 心率采集需要在权限中心重新授权一次，以同时授予 Health Connect 的**后台读取**权限，否则后台定时上传时读取会失败。
 
 ## 隐藏桌面图标
 
 设置 → 运行方式 → 「隐藏桌面图标」：
 
-- 关闭 `LauncherAlias` 后桌面启动器中的图标会消失
-- 恢复入口：系统设置 → 应用 → 手机状态探测 → 打开（`MainActivity` 保留了 `CATEGORY_INFO`）
-- 如果同时开启了「在最近任务中隐藏」，仍然可以通过系统设置里的应用详情页进入并恢复
-- 也可以通过 adb 恢复：
+- 禁用 `LauncherAlias` 后桌面启动器中的图标会消失
+- **快捷设置磁贴入口**：`设置 → 运行方式 → 快捷设置磁贴 → 添加`（Android 13+ 会弹出系统添加确认框），点击磁贴即可打开应用；开启隐藏图标时也会自动引导添加磁贴
+- 不保留任何通知栏常驻通知
+- **adb 恢复**：
 
 ```bash
 adb shell pm enable top.hugstars.phonestatus/.LauncherAlias
@@ -202,6 +209,8 @@ app/src/main/java/top/hugstars/phonestatus/
 ├── MainActivity.kt              # 单 Activity + Compose 入口 + 权限跳转
 ├── StatusViewModel.kt           # 配置、预览、上传、日志状态
 ├── StatusUploadManager.kt       # 采集 -> 上传 -> 日志协调
+├── QuickEntryTileService.kt     # 控制中心快捷设置磁贴
+├── LauncherIconManager.kt       # 桌面图标别名启停
 ├── config/
 │   ├── AppConfig.kt             # 采集项枚举、主题模式与配置模型
 │   └── ConfigStore.kt           # SharedPreferences 持久化
@@ -209,7 +218,10 @@ app/src/main/java/top/hugstars/phonestatus/
 │   ├── Permissions.kt           # 权限/系统能力检查
 │   ├── MediaNotificationListener.kt
 │   └── StatusCollector.kt       # 8 类采集器
-├── data/HistoryStore.kt         # 上传统计与日志
+├── data/
+│   ├── HistoryStore.kt          # 上传日志与统计持久化
+│   ├── RuntimeInfo.kt           # 内存/存储采样与格式化
+│   └── WakeupStore.kt           # 后台唤醒/恢复记录持久化
 ├── net/StatusUploader.kt        # HttpURLConnection JSON POST
 ├── work/
 │   ├── ScheduleManager.kt       # AlarmManager 调度
@@ -219,6 +231,7 @@ app/src/main/java/top/hugstars/phonestatus/
     ├── Components.kt            # 卡片、按钮、输入框、开关、标签、导航、弹窗等
     ├── DashboardScreen.kt       # 首页：运行状态、采集项与最近上传
     ├── LogsScreen.kt            # 上传统计与日志
+    ├── RuntimeScreen.kt         # 运行信息：内存/存储与唤醒记录
     └── SettingsScreen.kt        # 主题、上传配置、权限中心、关于
 ```
 
@@ -234,7 +247,6 @@ app/src/main/java/top/hugstars/phonestatus/
 ## 参考项目与致谢
 
 - [WashUI](https://ui.hugstars.top/) / [HugStars/WashUI](https://github.com/HugStars/WashUI) — 界面设计语言参考：配色令牌、卡片、按钮、输入框、开关、标签、弹窗与悬浮导航样式
-- [Remote Control](https://github.com/Peteroooooooo/remote-control) — 单 Activity + Compose 架构、R8 / 单 ABI / 资源裁剪等体积优化思路参考
 - [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) / [miband-hack protocol notes](https://github.com/ptrinh/miband-hack) — 小米穿戴设备私有协议、认证与数据解密研究参考（本项目运行时不直接连接手表 SPP）
 - [HugStars](https://github.com/HugStars) 生态（FlowTime / CloudFlare_Worker / HugStars）— 上传字段与侧边栏展示需求来源
 - Android Health Connect 与 AndroidX Health Connect Client — 心率本地读取

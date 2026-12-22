@@ -55,33 +55,48 @@ fun LogsScreen(
 ) {
     var expandedId by remember { mutableLongStateOf(-1L) }
     var confirmClear by remember { mutableStateOf(false) }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            LogsHeader(
-                hasLogs = history.logs.isNotEmpty(),
-                onClearClick = { confirmClear = true }
-            )
-        }
-        item { StatsCard(history = history) }
-        if (history.logs.isEmpty()) {
-            item { LogsEmptyCard() }
-        } else {
-            item {
-                SectionHeader(
-                    title = "历史记录",
-                    subtitle = "共 ${history.logs.size} 条 · 最多保留 60 条"
+    WashPageScaffold(
+        title = "上传日志",
+        subtitle = "统计上传次数、结果与每次请求详情",
+        actions = {
+            if (history.logs.isNotEmpty()) {
+                WashButton(
+                    text = "清空",
+                    onClick = { confirmClear = true },
+                    variant = WashButtonVariant.DANGER,
+                    size = WashButtonSize.SM,
+                    icon = Icons.Outlined.DeleteOutline
                 )
             }
-            items(history.logs, key = { it.id }) { log ->
-                LogCard(
-                    log = log,
-                    expanded = expandedId == log.id,
-                    onToggle = { expandedId = if (expandedId == log.id) -1L else log.id }
-                )
+        }
+    ) { topPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = topPadding,
+                bottom = 132.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item { StatsCard(history = history) }
+            if (history.logs.isEmpty()) {
+                item { LogsEmptyCard() }
+            } else {
+                item {
+                    SectionHeader(
+                        title = "历史记录",
+                        subtitle = "共 ${history.logs.size} 条 · 最多保留 60 条"
+                    )
+                }
+                items(history.logs, key = { it.id }) { log ->
+                    LogCard(
+                        log = log,
+                        expanded = expandedId == log.id,
+                        onToggle = { expandedId = if (expandedId == log.id) -1L else log.id }
+                    )
+                }
             }
         }
     }
@@ -98,41 +113,6 @@ fun LogsScreen(
             },
             onDismiss = { confirmClear = false }
         )
-    }
-}
-
-@Composable
-private fun LogsHeader(hasLogs: Boolean, onClearClick: () -> Unit) {
-    val colors = LocalAppColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "上传日志",
-                color = colors.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 29.sp
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "统计上传次数、结果与每次请求详情",
-                color = colors.textSecondary,
-                fontSize = 12.sp
-            )
-        }
-        if (hasLogs) {
-            Spacer(Modifier.width(8.dp))
-            WashButton(
-                text = "清空",
-                onClick = onClearClick,
-                variant = WashButtonVariant.DANGER,
-                size = WashButtonSize.SM,
-                icon = Icons.Outlined.DeleteOutline
-            )
-        }
     }
 }
 

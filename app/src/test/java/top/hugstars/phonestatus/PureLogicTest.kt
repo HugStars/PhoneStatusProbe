@@ -1,11 +1,14 @@
 package top.hugstars.phonestatus
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.config.ThemeMode
+import top.hugstars.phonestatus.data.formatByteCount
+import top.hugstars.phonestatus.data.formatProcessUptime
 import top.hugstars.phonestatus.net.StatusUploader
 
 /**
@@ -52,5 +55,17 @@ class PureLogicTest {
         assertTrue(ThemeMode.fromKey("light") == ThemeMode.LIGHT)
         assertTrue(ThemeMode.fromKey("dark") == ThemeMode.DARK)
         assertTrue(ThemeMode.fromKey("unknown") == ThemeMode.SYSTEM)
+    }
+
+    @Test
+    fun runtimeFormattingWorks() {
+        assertEquals("0 B", formatByteCount(0L))
+        assertEquals("512 B", formatByteCount(512L))
+        assertEquals("1.5 KB", formatByteCount(1536L))
+        assertEquals("2.0 MB", formatByteCount(2L * 1024L * 1024L))
+        assertEquals("1.00 GB", formatByteCount(1024L * 1024L * 1024L))
+        assertEquals("45 秒", formatProcessUptime(45_000L))
+        assertEquals("2 分 5 秒", formatProcessUptime(125_000L))
+        assertEquals("1 小时 2 分", formatProcessUptime((3600L + 120L) * 1000L))
     }
 }
