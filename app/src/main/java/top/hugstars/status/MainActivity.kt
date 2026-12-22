@@ -270,6 +270,7 @@ class MainActivity : ComponentActivity() {
                                         nextAlarmAt = nextAlarmAt,
                                         onSaveUploadSettings = vm::saveUploadSettings,
                                         onHideRecentsChange = vm::setHideFromRecents,
+                                        onHideLauncherIconChange = vm::setHideLauncherIcon,
                                         onRequestLocationPermissions = requestLocation,
                                         onRequestPhonePermission = requestPhone,
                                         onRequestBluetoothPermission = requestBluetooth,

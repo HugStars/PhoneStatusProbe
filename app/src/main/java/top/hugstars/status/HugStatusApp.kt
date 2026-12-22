@@ -41,5 +41,6 @@ class HugStatusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.init(this)
+        LauncherIconManager.apply(this, AppGraph.configStore.state.value.hideLauncherIcon)
     }
 }

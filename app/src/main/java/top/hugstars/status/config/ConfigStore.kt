@@ -42,6 +42,7 @@ class ConfigStore(context: Context) {
             source = prefs.getString(KEY_SOURCE, "phone") ?: "phone",
             timeoutSeconds = prefs.getInt(KEY_TIMEOUT, 10).coerceIn(1, 120),
             hideFromRecents = prefs.getBoolean(KEY_HIDE_RECENTS, false),
+            hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false),
             enabledItems = enabled
         ).normalized()
     }
@@ -58,6 +59,7 @@ class ConfigStore(context: Context) {
             .putString(KEY_SOURCE, config.source)
             .putInt(KEY_TIMEOUT, config.timeoutSeconds)
             .putBoolean(KEY_HIDE_RECENTS, config.hideFromRecents)
+            .putBoolean(KEY_HIDE_LAUNCHER_ICON, config.hideLauncherIcon)
             .apply {
                 CollectItem.values().forEach { item ->
                     putBoolean(KEY_ITEM_PREFIX + item.key, item in config.enabledItems)
@@ -74,6 +76,7 @@ class ConfigStore(context: Context) {
         const val KEY_SOURCE = "source"
         const val KEY_TIMEOUT = "timeout_seconds"
         const val KEY_HIDE_RECENTS = "hide_from_recents"
+        const val KEY_HIDE_LAUNCHER_ICON = "hide_launcher_icon"
         const val KEY_ITEM_PREFIX = "item_"
     }
 }

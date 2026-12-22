@@ -25,6 +25,7 @@ enum class CollectItem(val key: String, val title: String, val description: Stri
  * @property source 上传数据中的来源标识
  * @property timeoutSeconds HTTP 请求超时（秒）
  * @property hideFromRecents 是否在最近任务中隐藏
+ * @property hideLauncherIcon 是否隐藏桌面图标
  * @property enabledItems 已开启的采集项
  */
 data class AppConfig(
@@ -34,6 +35,7 @@ data class AppConfig(
     val source: String = "phone",
     val timeoutSeconds: Int = 10,
     val hideFromRecents: Boolean = false,
+    val hideLauncherIcon: Boolean = false,
     val enabledItems: Set<CollectItem> = CollectItem.values().toSet()
 ) {
     /** 是否存在任何已开启的采集项 */

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Favorite
@@ -30,10 +31,12 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +68,7 @@ fun SettingsScreen(
     nextAlarmAt: Long,
     onSaveUploadSettings: (endpoint: String, interval: String, timeout: String, source: String) -> String?,
     onHideRecentsChange: (Boolean) -> Unit,
+    onHideLauncherIconChange: (Boolean) -> Unit,
     onRequestLocationPermissions: () -> Unit,
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
@@ -80,6 +84,7 @@ fun SettingsScreen(
     var timeout by remember(config.timeoutSeconds) { mutableStateOf(config.timeoutSeconds.toString()) }
     var source by remember(config.source) { mutableStateOf(config.source) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmHideLauncherIcon by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -237,6 +242,37 @@ fun SettingsScreen(
                         .background(colors.borderSoft)
                 )
                 Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(icon = Icons.Rounded.VisibilityOff, tint = colors.accentTertiary, size = 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("隐藏桌面图标", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "隐藏后可从系统设置 → 应用 → HugStatus → 打开进入",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    AppSwitch(
+                        checked = config.hideLauncherIcon,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                confirmHideLauncherIcon = true
+                            } else {
+                                onHideLauncherIconChange(false)
+                            }
+                        }
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.borderSoft)
+                )
+                Spacer(Modifier.height(12.dp))
                 KeyValueRow("自动采集", if (config.isRunning) "运行中 · 每 ${config.intervalMinutes} 分钟" else "已暂停")
                 KeyValueRow("下次触发", if (nextAlarmAt > 0L) formatTime(nextAlarmAt) else "未调度")
                 Text(
@@ -378,6 +414,30 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (confirmHideLauncherIcon) {
+        AlertDialog(
+            onDismissRequest = { confirmHideLauncherIcon = false },
+            title = { Text("隐藏桌面图标？") },
+            text = {
+                Text(
+                    "隐藏后桌面启动器中的 HugStatus 图标会消失。\n\n" +
+                        "之后可以打开：系统设置 → 应用 → HugStatus → 打开。\n" +
+                        "若同时开启了“在最近任务中隐藏”，仍然可以通过上述入口进入设置恢复。\n\n" +
+                        "也可用 adb 恢复：\nadb shell pm enable top.hugstars.status/.LauncherAlias"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmHideLauncherIcon = false
+                    onHideLauncherIconChange(true)
+                }) { Text("隐藏图标") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmHideLauncherIcon = false }) { Text("取消") }
+            }
+        )
     }
 }
 

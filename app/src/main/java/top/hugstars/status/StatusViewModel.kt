@@ -176,6 +176,18 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
+     * 保存桌面图标隐藏开关并立即应用
+     * @param hidden 是否隐藏
+     */
+    fun setHideLauncherIcon(hidden: Boolean) {
+        LauncherIconManager.apply(app, hidden)
+        configStore.update { it.copy(hideLauncherIcon = hidden) }
+        _messages.tryEmit(
+            if (hidden) "已隐藏桌面图标，可从系统设置 → 应用 → HugStatus → 打开进入" else "桌面图标已恢复"
+        )
+    }
+
+    /**
      * 立即采集并上传
      */
     fun uploadNow() {
