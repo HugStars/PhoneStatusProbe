@@ -27,12 +27,19 @@
 - **权限中心**：按采集项提示并引导开启运行时权限、通知使用权、Health Connect、精确闹钟、后台定位、电池优化
 - **最近任务隐藏开关**
 - **桌面图标隐藏开关**：通过 `LauncherAlias` 启用/禁用桌面图标，带二次确认与恢复提示
-- **现代 Compose UI**：自定义配色、玻璃感卡片、深色 / 浅色主题、矢量自适应图标
+- **主题切换**：亮色 / 暗色 / 跟随系统三态，可在设置页选择，也可点击首页标题栏图标快速循环切换；配置持久化
+- **WashUI 风格 Compose UI**：参考 [WashUI](https://ui.hugstars.top/) 设计语言——灰白画布、24dp 圆角卡片、黑白高亮胶囊按钮、胶囊开关、胶囊标签、悬浮胶囊底部导航与 3dp 输入框焦点环
 - **小体积、低占用**：无 XML 布局、无 PNG 图标、无 GMS、无第三方网络库、R8 + 资源压缩、仅 arm64
 
 ## 界面与图标
 
-- 使用 Jetpack Compose + Material 3 自定义设计系统
+- 使用 Jetpack Compose，按 [WashUI](https://ui.hugstars.top/)（`wash-ui` tokens）复刻视觉令牌与组件样式：
+  - 亮色：画布 `#EEEEEE`、表面 `#F9F9F9`、文字 `#1A1A1A`、强调色 `#05CFA4`
+  - 暗色：画布 `#141414`、表面 `#1E1E1E`、文字 `#F2F2F2`、强调色 `#05CFA4`
+  - 卡片 24dp 圆角，按钮 / 标签为胶囊形，控件圆角 8dp，输入框聚焦时 1px 文字色描边 + 3px 焦点环
+  - 开关为 WashUI 44×27 胶囊轨道 + 弹性缩放滑块，选中态使用黑白高亮（不是彩色）
+  - 底部导航为悬浮胶囊，选中项黑白高亮并带过渡动画
+- 主题在 `设置 → 外观 → 主题模式` 中三选一（跟随系统 / 亮色 / 暗色）；首页右上角图标按钮可按「跟随系统 → 亮色 → 暗色」循环切换
 - 自适应图标位于 `app/src/main/res/drawable/ic_launcher_*.xml`
 - 图标预览：[`docs/icon.png`](docs/icon.png) / [`docs/icon.svg`](docs/icon.svg)（应用图标：深蓝渐变底 + 白色 H 字母 + 青色心电脉冲 + 状态点）
 
@@ -196,7 +203,7 @@ app/src/main/java/top/hugstars/phonestatus/
 ├── StatusViewModel.kt           # 配置、预览、上传、日志状态
 ├── StatusUploadManager.kt       # 采集 -> 上传 -> 日志协调
 ├── config/
-│   ├── AppConfig.kt             # 采集项枚举与配置模型
+│   ├── AppConfig.kt             # 采集项枚举、主题模式与配置模型
 │   └── ConfigStore.kt           # SharedPreferences 持久化
 ├── collect/
 │   ├── Permissions.kt           # 权限/系统能力检查
@@ -208,11 +215,11 @@ app/src/main/java/top/hugstars/phonestatus/
 │   ├── ScheduleManager.kt       # AlarmManager 调度
 │   └── Receivers.kt             # 定时/开机接收器
 └── ui/
-    ├── Theme.kt                 # 自定义配色与主题
-    ├── Components.kt            # 玻璃卡片、按钮、导航等公共组件
-    ├── DashboardScreen.kt       # 首页状态与采集项
+    ├── Theme.kt                 # WashUI 亮 / 暗色令牌与 Material 主题
+    ├── Components.kt            # 卡片、按钮、输入框、开关、标签、导航、弹窗等
+    ├── DashboardScreen.kt       # 首页：运行状态、采集项与最近上传
     ├── LogsScreen.kt            # 上传统计与日志
-    └── SettingsScreen.kt        # 上传配置、权限中心、关于
+    └── SettingsScreen.kt        # 主题、上传配置、权限中心、关于
 ```
 
 ## 开源协议
@@ -226,7 +233,8 @@ app/src/main/java/top/hugstars/phonestatus/
 
 ## 参考项目与致谢
 
-- [Remote Control](https://github.com/Peteroooooooo/remote-control) — 界面风格、单 Activity + Compose + 自定义设计系统、R8/单 ABI/资源裁剪等体积优化思路参考
+- [WashUI](https://ui.hugstars.top/) / [HugStars/WashUI](https://github.com/HugStars/WashUI) — 界面设计语言参考：配色令牌、卡片、按钮、输入框、开关、标签、弹窗与悬浮导航样式
+- [Remote Control](https://github.com/Peteroooooooo/remote-control) — 单 Activity + Compose 架构、R8 / 单 ABI / 资源裁剪等体积优化思路参考
 - [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) / [miband-hack protocol notes](https://github.com/ptrinh/miband-hack) — 小米穿戴设备私有协议、认证与数据解密研究参考（本项目运行时不直接连接手表 SPP）
 - [HugStars](https://github.com/HugStars) 生态（FlowTime / CloudFlare_Worker / HugStars）— 上传字段与侧边栏展示需求来源
 - Android Health Connect 与 AndroidX Health Connect Client — 心率本地读取

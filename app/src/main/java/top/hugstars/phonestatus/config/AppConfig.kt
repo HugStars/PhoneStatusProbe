@@ -18,6 +18,26 @@ enum class CollectItem(val key: String, val title: String, val description: Stri
 }
 
 /**
+ * 外观主题模式
+ * @property key 配置持久化键
+ * @property label 显示文案
+ */
+enum class ThemeMode(val key: String, val label: String) {
+    SYSTEM("system", "跟随系统"),
+    LIGHT("light", "亮色"),
+    DARK("dark", "暗色");
+
+    companion object {
+        /**
+         * 从持久化键解析主题模式，未知值回退为跟随系统
+         * @param key 持久化键
+         * @returns 主题模式
+         */
+        fun fromKey(key: String?): ThemeMode = values().firstOrNull { it.key == key } ?: SYSTEM
+    }
+}
+
+/**
  * 应用配置
  * @property autoCollectEnabled 是否启用后台自动采集与上传
  * @property intervalMinutes 上传间隔（分钟）
@@ -26,6 +46,7 @@ enum class CollectItem(val key: String, val title: String, val description: Stri
  * @property timeoutSeconds HTTP 请求超时（秒）
  * @property hideFromRecents 是否在最近任务中隐藏
  * @property hideLauncherIcon 是否隐藏桌面图标
+ * @property themeMode 外观主题模式
  * @property enabledItems 已开启的采集项
  */
 data class AppConfig(
@@ -36,6 +57,7 @@ data class AppConfig(
     val timeoutSeconds: Int = 10,
     val hideFromRecents: Boolean = false,
     val hideLauncherIcon: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val enabledItems: Set<CollectItem> = CollectItem.values().toSet()
 ) {
     /** 是否存在任何已开启的采集项 */

@@ -18,6 +18,7 @@ import top.hugstars.phonestatus.collect.Permissions
 import top.hugstars.phonestatus.collect.StatusCollector
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ConfigStore
+import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.HistoryState
 import top.hugstars.phonestatus.net.StatusUploader
 import top.hugstars.phonestatus.work.ScheduleManager
@@ -164,6 +165,26 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         refreshSystemState()
         _messages.tryEmit("上传设置已保存")
         return null
+    }
+
+    /**
+     * 设置外观主题模式并持久化
+     * @param mode 主题模式
+     */
+    fun setThemeMode(mode: ThemeMode) {
+        if (configStore.state.value.themeMode == mode) return
+        configStore.update { it.copy(themeMode = mode) }
+        _messages.tryEmit("主题已切换：${mode.label}")
+    }
+
+    /** 在跟随系统、亮色、暗色之间循环切换主题 */
+    fun cycleThemeMode() {
+        val next = when (configStore.state.value.themeMode) {
+            ThemeMode.SYSTEM -> ThemeMode.LIGHT
+            ThemeMode.LIGHT -> ThemeMode.DARK
+            ThemeMode.DARK -> ThemeMode.SYSTEM
+        }
+        setThemeMode(next)
     }
 
     /**

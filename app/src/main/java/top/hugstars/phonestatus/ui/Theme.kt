@@ -15,94 +15,154 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * 应用自定义配色
+ * WashUI 风格应用配色，对应 wash-ui tokens.css 的浅色 / 深色令牌
  */
 @Immutable
 data class AppColors(
     val isDark: Boolean,
-    val bgTop: Color,
-    val bgMid: Color,
-    val bgBottom: Color,
+    val canvas: Color,
     val surface: Color,
-    val surfaceStrong: Color,
-    val surfaceHover: Color,
-    val border: Color,
-    val borderSoft: Color,
+    val dialog: Color,
+    val glass: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textTertiary: Color,
+    val textFaint: Color,
+    val border: Color,
+    val line: Color,
+    val lineStrong: Color,
+    val soft: Color,
+    val hover: Color,
+    val active: Color,
+    val field: Color,
+    val highlight: Color,
+    val onHighlight: Color,
     val accent: Color,
-    val accentSecondary: Color,
-    val accentTertiary: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    val accentText: Color,
     val success: Color,
+    val successSoft: Color,
+    val successText: Color,
     val warning: Color,
+    val warningSoft: Color,
+    val warningText: Color,
+    val help: Color,
+    val helpSoft: Color,
+    val helpText: Color,
     val danger: Color,
-    val onAccent: Color
-)
-
-private val DarkPalette = AppColors(
-    isDark = true,
-    bgTop = Color(0xFF070B16),
-    bgMid = Color(0xFF0B1222),
-    bgBottom = Color(0xFF06101E),
-    surface = Color(0xB3131B2C),
-    surfaceStrong = Color(0xE0192338),
-    surfaceHover = Color(0xFF1F2B44),
-    border = Color(0x33FFFFFF),
-    borderSoft = Color(0x1AFFFFFF),
-    textPrimary = Color(0xFFF4F8FF),
-    textSecondary = Color(0xFFA5B4CC),
-    textTertiary = Color(0xFF6F819C),
-    accent = Color(0xFF5BE1FF),
-    accentSecondary = Color(0xFF7C8CFF),
-    accentTertiary = Color(0xFFB58CFF),
-    success = Color(0xFF4ADE80),
-    warning = Color(0xFFFBBF24),
-    danger = Color(0xFFFB7185),
-    onAccent = Color(0xFF06101E)
+    val dangerSoft: Color,
+    val dangerText: Color,
+    val onDanger: Color,
+    val focusRing: Color,
+    val codeBg: Color,
+    val navActive: Color,
+    val onNavActive: Color
 )
 
 private val LightPalette = AppColors(
     isDark = false,
-    bgTop = Color(0xFFF7FAFF),
-    bgMid = Color(0xFFEDF3FF),
-    bgBottom = Color(0xFFE5ECFA),
-    surface = Color(0xBFFFFFFF),
-    surfaceStrong = Color(0xF2FFFFFF),
-    surfaceHover = Color(0xFFF0F5FF),
-    border = Color(0x33233A66),
-    borderSoft = Color(0x1F233A66),
-    textPrimary = Color(0xFF0D1B33),
-    textSecondary = Color(0xFF52627A),
-    textTertiary = Color(0xFF8A98AD),
-    accent = Color(0xFF0EA5E9),
-    accentSecondary = Color(0xFF4F6EF7),
-    accentTertiary = Color(0xFF8B5CF6),
-    success = Color(0xFF16A34A),
-    warning = Color(0xFFD97706),
-    danger = Color(0xFFE11D48),
-    onAccent = Color(0xFFFFFFFF)
+    canvas = Color(0xFFEEEEEE),
+    surface = Color(0xFFF9F9F9),
+    dialog = Color(0xFFFFFFFF),
+    glass = Color(0xB3FFFFFF),
+    textPrimary = Color(0xFF1A1A1A),
+    textSecondary = Color(0x99000000),
+    textTertiary = Color(0x8A000000),
+    textFaint = Color(0x4D000000),
+    border = Color(0xFFFFFFFF),
+    line = Color(0x12000000),
+    lineStrong = Color(0x22000000),
+    soft = Color(0x07000000),
+    hover = Color(0x09000000),
+    active = Color(0x14000000),
+    field = Color(0x0D000000),
+    highlight = Color(0xFF2B2B2B),
+    onHighlight = Color(0xFFFFFFFF),
+    accent = Color(0xFF05CFA4),
+    onAccent = Color(0xFF0B1F1A),
+    accentSoft = Color(0x1F05CFA4),
+    accentText = Color(0xFF0A9C7D),
+    success = Color(0xFF05CFA4),
+    successSoft = Color(0x1F05CFA4),
+    successText = Color(0xFF0A9C7D),
+    warning = Color(0xFFF59E0B),
+    warningSoft = Color(0x24F59E0B),
+    warningText = Color(0xFFB45309),
+    help = Color(0xFFA855F7),
+    helpSoft = Color(0x1FA855F7),
+    helpText = Color(0xFF7E22CE),
+    danger = Color(0xFFD4380D),
+    dangerSoft = Color(0x12D4380D),
+    dangerText = Color(0xFFD4380D),
+    onDanger = Color(0xFFFFFFFF),
+    focusRing = Color(0x20000000),
+    codeBg = Color(0xFFEDEDED),
+    navActive = Color(0xFF2B2B2B),
+    onNavActive = Color(0xFFFFFFFF)
 )
 
-val LocalAppColors = staticCompositionLocalOf { DarkPalette }
+private val DarkPalette = AppColors(
+    isDark = true,
+    canvas = Color(0xFF141414),
+    surface = Color(0xFF1E1E1E),
+    dialog = Color(0xFF1E1E1E),
+    glass = Color(0xB31E1E1E),
+    textPrimary = Color(0xFFF2F2F2),
+    textSecondary = Color(0x99FFFFFF),
+    textTertiary = Color(0x8AFFFFFF),
+    textFaint = Color(0x4DFFFFFF),
+    border = Color(0x14FFFFFF),
+    line = Color(0x17FFFFFF),
+    lineStrong = Color(0x29FFFFFF),
+    soft = Color(0x08FFFFFF),
+    hover = Color(0x0DFFFFFF),
+    active = Color(0x14FFFFFF),
+    field = Color(0x0FFFFFFF),
+    highlight = Color(0xFFE8E8E8),
+    onHighlight = Color(0xFF141414),
+    accent = Color(0xFF05CFA4),
+    onAccent = Color(0xFF0B1F1A),
+    accentSoft = Color(0x2E05CFA4),
+    accentText = Color(0xFF3DD9A4),
+    success = Color(0xFF05CFA4),
+    successSoft = Color(0x2E05CFA4),
+    successText = Color(0xFF3DD9A4),
+    warning = Color(0xFFF59E0B),
+    warningSoft = Color(0x2EF59E0B),
+    warningText = Color(0xFFFBBF24),
+    help = Color(0xFFA855F7),
+    helpSoft = Color(0x2EA855F7),
+    helpText = Color(0xFFC084FC),
+    danger = Color(0xFFFF7875),
+    dangerSoft = Color(0x1FFF7875),
+    dangerText = Color(0xFFFF7875),
+    onDanger = Color(0xFFFFFFFF),
+    focusRing = Color(0x26FFFFFF),
+    codeBg = Color(0xFF282828),
+    navActive = Color(0xFFE8E8E8),
+    onNavActive = Color(0xFF141414)
+)
+
+val LocalAppColors = staticCompositionLocalOf { LightPalette }
 
 private val AppTypography = Typography(
-    displaySmall = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+    displaySmall = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold),
+    headlineMedium = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
     titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 17.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)
 )
 
 /**
  * 应用主题
- * @param darkTheme 是否使用深色主题
+ * @param darkTheme 是否使用深色主题，由外部的主题模式决定
  * @param content 页面内容
  */
 @Composable
@@ -114,24 +174,36 @@ fun PhoneStatusTheme(
     val scheme = if (darkTheme) {
         darkColorScheme(
             primary = colors.accent,
-            secondary = colors.accentSecondary,
-            tertiary = colors.accentTertiary,
-            background = colors.bgTop,
-            surface = colors.surfaceStrong,
             onPrimary = colors.onAccent,
+            secondary = colors.highlight,
+            onSecondary = colors.onHighlight,
+            tertiary = colors.help,
+            background = colors.canvas,
             onBackground = colors.textPrimary,
-            onSurface = colors.textPrimary
+            surface = colors.surface,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.soft,
+            onSurfaceVariant = colors.textSecondary,
+            outline = colors.lineStrong,
+            error = colors.danger,
+            onError = colors.onDanger
         )
     } else {
         lightColorScheme(
             primary = colors.accent,
-            secondary = colors.accentSecondary,
-            tertiary = colors.accentTertiary,
-            background = colors.bgTop,
-            surface = colors.surfaceStrong,
             onPrimary = colors.onAccent,
+            secondary = colors.highlight,
+            onSecondary = colors.onHighlight,
+            tertiary = colors.help,
+            background = colors.canvas,
             onBackground = colors.textPrimary,
-            onSurface = colors.textPrimary
+            surface = colors.surface,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.soft,
+            onSurfaceVariant = colors.textSecondary,
+            outline = colors.lineStrong,
+            error = colors.danger,
+            onError = colors.onDanger
         )
     }
     CompositionLocalProvider(LocalAppColors provides colors) {

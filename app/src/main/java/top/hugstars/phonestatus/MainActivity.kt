@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.view.WindowCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -46,13 +49,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.collect.Permissions
 import top.hugstars.phonestatus.config.AppConfig
+import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.ui.BottomNav
 import top.hugstars.phonestatus.ui.DashboardScreen
-import top.hugstars.phonestatus.ui.GradientBackground
-import top.hugstars.phonestatus.ui.PhoneStatusTheme
 import top.hugstars.phonestatus.ui.LogsScreen
 import top.hugstars.phonestatus.ui.MainTab
+import top.hugstars.phonestatus.ui.PhoneStatusTheme
 import top.hugstars.phonestatus.ui.SettingsScreen
+import top.hugstars.phonestatus.ui.WashCanvas
 
 /**
  * 单 Activity + Compose 入口
@@ -77,6 +81,17 @@ class MainActivity : ComponentActivity() {
             val nextAlarmAt by vm.nextAlarmAt.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
             val context = LocalContext.current
+            val darkTheme = when (config.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
 
             val runtimeLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -226,8 +241,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            PhoneStatusTheme {
-                GradientBackground {
+            PhoneStatusTheme(darkTheme = darkTheme) {
+                WashCanvas {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(
                             modifier = Modifier
@@ -256,6 +271,7 @@ class MainActivity : ComponentActivity() {
                                             vm.refreshPreview()
                                             vm.showMessage("已刷新")
                                         },
+                                        onCycleTheme = vm::cycleThemeMode,
                                         onOpenPermissions = { tab = MainTab.SETTINGS },
                                         onOpenLogs = { tab = MainTab.LOGS },
                                         onOpenSettings = { tab = MainTab.SETTINGS }
@@ -271,6 +287,7 @@ class MainActivity : ComponentActivity() {
                                         onSaveUploadSettings = vm::saveUploadSettings,
                                         onHideRecentsChange = vm::setHideFromRecents,
                                         onHideLauncherIconChange = vm::setHideLauncherIcon,
+                                        onThemeModeChange = vm::setThemeMode,
                                         onRequestLocationPermissions = requestLocation,
                                         onRequestPhonePermission = requestPhone,
                                         onRequestBluetoothPermission = requestBluetooth,

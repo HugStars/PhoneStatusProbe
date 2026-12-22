@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.CollectItem
+import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.net.StatusUploader
 
 /**
@@ -43,5 +44,13 @@ class PureLogicTest {
         assertFalse(base.copy(endpointUrl = "").isRunning)
         assertFalse(base.copy(enabledItems = emptySet()).isRunning)
         assertFalse(base.copy(autoCollectEnabled = false).isRunning)
+    }
+
+    @Test
+    fun themeModeParsesAndDefaultsToSystem() {
+        assertTrue(ThemeMode.fromKey(null) == ThemeMode.SYSTEM)
+        assertTrue(ThemeMode.fromKey("light") == ThemeMode.LIGHT)
+        assertTrue(ThemeMode.fromKey("dark") == ThemeMode.DARK)
+        assertTrue(ThemeMode.fromKey("unknown") == ThemeMode.SYSTEM)
     }
 }
