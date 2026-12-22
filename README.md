@@ -62,12 +62,12 @@
 ```json
 {
   "source": "phone",
-  "timestamp": 1797922085000,
+  "timestamp": 1767225600000,
   "phone": {
-    "battery": 84,
+    "battery": 76,
     "charging": true,
     "plugged": "usb",
-    "temperature": 31.9,
+    "temperature": 32.5,
     "batteryStatus": 2,
     "network": {
       "type": "cellular",
@@ -77,52 +77,52 @@
       "validated": true,
       "metered": true,
       "cellularType": "5G",
-      "carrier": "中国电信"
+      "carrier": "示例运营商"
     },
     "location": {
-      "latitude": 32.0767,
-      "longitude": 118.7628,
-      "accuracy": 35.0,
+      "latitude": 12.3456,
+      "longitude": 78.9012,
+      "accuracy": 30.0,
       "provider": "network",
-      "time": 1797922080000
+      "time": 1767225599000
     },
     "audio": {
-      "musicVolume": 38,
+      "musicVolume": 40,
       "musicMax": 150,
-      "ringVolume": 9,
+      "ringVolume": 10,
       "ringMax": 15,
       "alarmVolume": 8,
       "alarmMax": 15,
-      "notificationVolume": 0,
+      "notificationVolume": 5,
       "notificationMax": 15,
-      "notificationMuted": true,
-      "ringerMode": "vibrate",
+      "notificationMuted": false,
+      "ringerMode": "normal",
       "vibrateWhenRinging": true,
-      "hapticFeedback": false,
+      "hapticFeedback": true,
       "dnd": false,
       "zenMode": 0
     }
   },
   "earphone": {
-    "name": "Redmi Buds 3 青春版",
+    "name": "示例蓝牙耳机",
     "connected": true,
-    "battery": 10
+    "battery": 65
   },
   "media": {
-    "title": "可有故人踏雪归",
-    "artist": "曲墨",
-    "album": "",
+    "title": "示例歌曲",
+    "artist": "示例歌手",
+    "album": "示例专辑",
     "playing": true,
     "state": "playing",
-    "package": "com.netease.cloudmusic"
+    "package": "com.example.music"
   },
   "watch": {
-    "name": "REDMI Watch 5 eSIM",
-    "battery": 71
+    "name": "示例智能手表",
+    "battery": 80
   },
   "heart_rate": {
-    "bpm": 80,
-    "time": 1797921600000
+    "bpm": 72,
+    "time": 1767225540000
   }
 }
 ```
