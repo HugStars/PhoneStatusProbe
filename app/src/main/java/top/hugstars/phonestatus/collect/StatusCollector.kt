@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.location.Location
 import android.location.LocationManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -439,40 +440,44 @@ object StatusCollector {
     @SuppressLint("MissingPermission", "PrivateApi")
     private fun readEarphone(context: Context): JsonOutcome {
         val manager = context.getSystemService(BluetoothManager::class.java)
-        val adapter = manager?.adapter ?: return JsonOutcome(false, error = "蓝牙不可用")
+        val adapter = manager.adapter ?: return JsonOutcome(false, error = "蓝牙不可用")
         if (!adapter.isEnabled) return JsonOutcome(true, null)
         val devices = linkedSetOf<BluetoothDevice>()
-        runCatching { devices += manager.getConnectedDevices(BluetoothProfile.A2DP) }
-        runCatching { devices += manager.getConnectedDevices(BluetoothProfile.HEADSET) }
+        runCatching { manager.getConnectedDevices(BluetoothProfile.A2DP) }
+            .onSuccess { devices += it }
+        runCatching { manager.getConnectedDevices(BluetoothProfile.HEADSET) }
+            .onSuccess { devices += it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { devices += manager.getConnectedDevices(BluetoothProfile.LE_AUDIO) }
+            runCatching { manager.getConnectedDevices(BluetoothProfile.LE_AUDIO) }
+                .onSuccess { devices += it }
         }
         if (devices.isEmpty()) {
-            runCatching {
-                val audioProfiles = mutableListOf(
-                    BluetoothProfile.A2DP,
-                    BluetoothProfile.HEADSET
-                )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    audioProfiles += BluetoothProfile.LE_AUDIO
+            val audioOutputs = readBluetoothAudioOutputs(context)
+            if (audioOutputs.isNotEmpty()) {
+                val output = audioOutputs.first()
+                val address = runCatching { output.address }.getOrNull()
+                val productName = runCatching { output.productName?.toString() }.getOrNull()
+                    ?.trim()
+                    .orEmpty()
+                val bonded = runCatching { adapter.bondedDevices.orEmpty() }.getOrDefault(emptyList())
+                val matched = bonded.firstOrNull { device ->
+                    address != null && runCatching { device.address.equals(address, true) }
+                        .getOrDefault(false)
+                } ?: bonded.firstOrNull { device ->
+                    productName.isNotBlank() && deviceName(device) == productName
                 }
-                adapter.bondedDevices.orEmpty().forEach { bonded ->
-                    val connected = audioProfiles.any { profile ->
-                        runCatching {
-                            manager.getConnectionState(bonded, profile) ==
-                                BluetoothProfile.STATE_CONNECTED
-                        }.getOrDefault(false)
-                    }
-                    if (connected) devices += bonded
-                }
+                val name = matched?.let { deviceName(it) }
+                    ?: productName.ifBlank { "蓝牙耳机" }
+                val battery = matched?.let { readBluetoothBattery(it) }
+                return JsonOutcome(true, JSONObject().apply {
+                    put("name", name)
+                    put("connected", true)
+                    if (battery != null) put("battery", battery)
+                })
             }
         }
         val device = devices.firstOrNull() ?: return JsonOutcome(true, null)
-        val name = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) device.alias else device.name
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: "未知耳机"
+        val name = deviceName(device).ifBlank { "未知耳机" }
         val battery = readBluetoothBattery(device)
         return JsonOutcome(
             true,
@@ -485,8 +490,48 @@ object StatusCollector {
     }
 
     /**
-     * 尝试读取系统缓存的蓝牙设备电量
+     * 读取系统当前激活的蓝牙音频输出设备（A2DP / SCO / LE Audio）
+     * @param context 应用上下文
+     * @returns 蓝牙音频输出设备列表，优先返回媒体音频设备
      */
+    private fun readBluetoothAudioOutputs(context: Context): List<AudioDeviceInfo> {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return emptyList()
+        val types = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_BLE_BROADCAST,
+            AudioDeviceInfo.TYPE_HEARING_AID
+        )
+        val outputs = runCatching {
+            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        }.getOrDefault(emptyList())
+        return outputs.filter { it.isSink && it.type in types }.sortedBy { device ->
+            when (device.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER -> 0
+                else -> 1
+            }
+        }
+    }
+
+    /**
+     * 读取蓝牙设备显示名称
+     * @param device 蓝牙设备
+     * @returns 名称，读取失败返回空串
+     */
+    @SuppressLint("MissingPermission")
+    private fun deviceName(device: BluetoothDevice): String {
+        val alias = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) device.alias else null
+        }.getOrNull()
+        if (!alias.isNullOrBlank()) return alias
+        return runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }.orEmpty()
+    }
+
+    @SuppressLint("PrivateApi")
     private fun readBluetoothBattery(device: BluetoothDevice): Int? {
         val methodNames = listOf("getBatteryLevel", "getBatteryLevelSync")
         for (name in methodNames) {

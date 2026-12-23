@@ -58,7 +58,7 @@
 | 网络状态 | 网络类型、WiFi / 蜂窝、5G/4G、运营商 | ConnectivityManager / TelephonyManager | `READ_PHONE_STATE`（识别蜂窝制式与运营商） |
 | 位置信息 | 经纬度、精度、来源、时间 | LocationManager 最近已知位置 | 精确/粗略定位；后台定时需 `ACCESS_BACKGROUND_LOCATION` |
 | 音量与勿扰 | 各音频流音量、静音、铃声模式、震动、勿扰 | AudioManager / Settings | 无 |
-| 耳机状态 | 已连接耳机名称、电量（系统支持时） | BluetoothManager（含已配对设备回退检测） | `BLUETOOTH_CONNECT` |
+| 耳机状态 | 已连接耳机名称、电量（系统支持时） | AudioManager 当前蓝牙音频输出 + BluetoothDevice 电量接口 | `BLUETOOTH_CONNECT` |
 | 媒体播放 | 标题、歌手、专辑、播放 / 暂停、应用包名、`audio` / `video` 类型 | MediaSessionManager + NotificationListenerService | 通知使用权（`NotificationListenerService`） |
 | 手表电量 | 设备名、电量 | 本机小米运动健康 `content://com.mi.health.provider.device/status` | 无（需安装并登录小米运动健康） |
 | 心率 | 最新心率、时间（默认回溯近 30 天；授予历史权限后可回溯 1 年；无普通心率记录时回退静息心率） | Android Health Connect | `READ_HEART_RATE`、`READ_RESTING_HEART_RATE`、`READ_HEALTH_DATA_IN_BACKGROUND`（后台定时采集必需）、`READ_HEALTH_DATA_HISTORY` |
