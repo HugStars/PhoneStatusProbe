@@ -9,19 +9,19 @@
 - 开源地址：<https://github.com/HugStars/PhoneStatusProbe>
 
 它只做三件事：**按需采集本机状态、只上传开启的项目、把结果发送到你自己配置的接口**。
-默认不依赖任何云端服务，不集成广告 / 统计 / 推送 SDK，不使用 Shizuku 或 Root。
+默认不依赖任何云端服务，不集成广告 / 统计 / 推送 SDK，不使用 Root；心率采集通过 Shizuku 读取本机小米运动健康本地心率。
 
 ## 特性
 
 - **8 个可独立开关的采集项**：关闭后不采集、不包含在上传数据中
   - 手机电量、充电状态、电池温度
   - 网络状态（WiFi / 移动网络 / 5G / 运营商）
-  - 位置信息（最近一次已知位置，低功耗）
+  - 位置信息（GPS 最近位置，必要时获取一次新定位）
   - 音量、铃声模式、震动、勿扰
   - 耳机名称与电量（系统暴露时）
   - 媒体播放（标题、歌手、专辑、播放 / 暂停、音频 / 视频类型；媒体标题被蓝牙歌词替换时回退使用通知标题或 DisplayTitle）
   - 手表电量（读取本机小米运动健康 Provider）
-  - 心率（读取本机 Health Connect 最新记录）
+  - 心率（通过 Shizuku 以 shell 身份读取本机小米运动健康最新心率）
 - **上传接口可配置**：完整 URL 可改，适配任意自建服务
 - **定时上传间隔可配置**：1~1440 分钟，使用系统闹钟后台唤醒
 - **手动上传**：手动触发一次采集并上传
@@ -29,7 +29,7 @@
 - **锁屏后仅上传一次**：可选开关；息屏后只执行一次定时上传，后续定时触发等待亮屏后恢复，手动上传不受影响，适合夜间睡觉场景
 - **统计与日志**：总次数、成功、失败、成功率、上次耗时 / 状态码、请求 JSON 与响应内容
 - **运行信息页**：显示当前进程内存 PSS、Java 堆、Native 堆、Java 堆已用 / 上限、数据占用、设备内存、进程运行时长，以及累计 / 今日唤醒次数、下次定时唤醒与最近 30 条唤醒记录（定时唤醒 / 开机恢复 / 更新恢复）；支持手动触发一次内存回收并刷新
-- **权限中心**：按采集项提示并引导开启运行时权限、通知使用权、Health Connect、精确闹钟、后台定位、电池优化
+- **权限中心**：按采集项提示并引导开启运行时权限、通知使用权、Shizuku 授权、精确闹钟、后台定位、电池优化
 - **最近任务隐藏开关**
 - **桌面图标隐藏开关**：通过 `LauncherAlias` 启用/禁用桌面图标，带二次确认；隐藏后通过控制中心「手机状态探测」快捷设置磁贴进入（开启隐藏时会引导添加磁贴）
 - **主题切换**：亮色 / 暗色 / 跟随系统三态，可在设置页选择，也可点击首页标题栏图标快速循环切换；配置持久化
@@ -56,14 +56,14 @@
 | --- | --- | --- | --- |
 | 手机电量 | 电量、充电中、充电类型、温度 | Android BatteryManager | 无 |
 | 网络状态 | 网络类型、WiFi / 蜂窝、5G/4G、运营商 | ConnectivityManager / TelephonyManager | `READ_PHONE_STATE`（识别蜂窝制式与运营商） |
-| 位置信息 | 经纬度、精度、来源、时间 | LocationManager 最近已知位置 | 精确/粗略定位；后台定时需 `ACCESS_BACKGROUND_LOCATION` |
+| 位置信息 | 经纬度、精度、来源（固定 `gps`）、时间 | LocationManager GPS（最近位置，超过 10 分钟或缺失时尝试获取一次新定位） | 精确位置权限（`ACCESS_FINE_LOCATION`）；后台定时需 `ACCESS_BACKGROUND_LOCATION` |
 | 音量与勿扰 | 各音频流音量、静音、铃声模式、震动、勿扰 | AudioManager / Settings | 无 |
 | 耳机状态 | 已连接耳机名称、电量（系统支持时） | AudioManager 当前蓝牙音频输出 + BluetoothDevice 电量接口 | `BLUETOOTH_CONNECT` |
 | 媒体播放 | 标题、歌手、专辑、播放 / 暂停、应用包名、`audio` / `video` 类型 | MediaSessionManager + NotificationListenerService | 通知使用权（`NotificationListenerService`） |
 | 手表电量 | 设备名、电量 | 本机小米运动健康 `content://com.mi.health.provider.device/status` | 无（需安装并登录小米运动健康） |
-| 心率 | 最新心率、时间（默认回溯近 30 天；授予历史权限后可回溯 1 年；无普通心率记录时回退静息心率） | Android Health Connect | `READ_HEART_RATE`、`READ_RESTING_HEART_RATE`、`READ_HEALTH_DATA_IN_BACKGROUND`（后台定时采集必需）、`READ_HEALTH_DATA_HISTORY` |
+| 心率 | 最新心率、测量时间 | 本机小米运动健康 `content://com.mi.health.provider.main/heartrate/recent`（经 Shizuku 用户服务读取） | Shizuku 服务运行并授予本应用权限；需要安装并登录小米运动健康且同步过手表心率 |
 
-> 只有对应采集项开启时才会申请 / 使用相关权限；关闭的采集项不采集、也不会出现在上传 JSON 中。
+> 只有对应采集项开启时才会申请 / 使用相关权限；关闭的采集项不采集、也不会出现在上传 JSON 中。采集项必须权限齐全后才能开启，权限不足时点击开关只会触发授权引导。
 
 ## 上传格式
 
@@ -154,8 +154,12 @@
 - 开机或应用升级后会通过 `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` 恢复调度。
 - 正常模式下不使用常驻前台服务，不常驻通知；进程可在后台被回收，到点由闹钟唤醒完成一次采集上传。
 - 建议在权限中心开启「精确闹钟」和「忽略电池优化」，并在系统设置允许自启动（部分国产 ROM 需要）。
-- 心率采集需要在权限中心重新授权一次，以同时授予 Health Connect 的**后台读取**权限，否则后台定时上传时读取会失败。
-- 心率数据依赖 Health Connect 中真实存在的记录；如果预览提示「暂无心率记录」，说明小米运动健康没有把心率同步进 Health Connect（中国大陆区域的小米运动健康可能默认关闭 Health Connect 同步）。
+- 位置采集只使用 GPS：优先读取 GPS 最近位置，超过 10 分钟或缺失时尝试获取一次新定位（最长等待 4 秒），不会回退到网络定位。
+- 开启自动采集前需完成已启用采集项的权限授权并开启「精确闹钟」。
+- 心率采集需要先启动 Shizuku，并在 App 权限中心（或开启心率开关时）点击「授权」，在 Shizuku 弹窗中允许本应用；未授权时点击授权会尝试重新请求，被拒绝过则跳转 Shizuku 管理器。
+- 心率通过 Shizuku 用户服务以 adb shell 身份读取小米运动健康本地 Provider，不直接访问蓝牙通道；如果预览提示「Shizuku 未运行 / Shizuku 未授权」，请检查 Shizuku 状态与授权。
+- 非 Root 设备重启后 Shizuku 需要重新启动（可通过无线调试激活）；Shizuku 不可用时心率项会跳过并上传 `null`，其他采集项不受影响，建议同时开启「忽略电池优化」等设置避免后台进程被系统限制。
+- 小米运动健康的心率数据来自手表同步后的本地缓存，可能有几分钟到数十分钟延迟；如果提示「暂无心率数据」，请先确认小米运动健康已同步过手表数据。
 - 开启「锁屏后仅上传一次」后，息屏期间第一次定时触发会正常采集上传，之后同一息屏阶段的定时触发只跳过上传并等待亮屏；亮屏后下一次定时触发恢复正常上传。手动上传不受此开关限制。
 - 媒体 `type` 通过常见视频应用包名及元数据键推断：常见视频应用标记为 `video`，其余及未知应用默认 `audio`。
 - 定时上传在锁屏 / Doze 下首次请求超时会等待 1.5 秒重试一次，并在执行期间持有最长 60 秒的短时唤醒锁；仍需在系统设置中允许自启动并关闭电池优化，否则系统可能限制后台网络。
@@ -221,8 +225,10 @@ app/src/main/java/top/hugstars/phonestatus/
 │   ├── AppConfig.kt             # 采集项枚举、主题模式与配置模型
 │   └── ConfigStore.kt           # SharedPreferences 持久化
 ├── collect/
-│   ├── Permissions.kt           # 权限/系统能力检查
+│   ├── Permissions.kt           # 权限/系统能力检查（含 Shizuku 状态）
 │   ├── MediaNotificationListener.kt
+│   ├── HeartRateUserService.kt  # Shizuku 用户服务（shell 身份读取小米运动健康）
+│   ├── ShizukuHeartRate.kt      # Shizuku 绑定与心率解析
 │   └── StatusCollector.kt       # 8 类采集器
 ├── data/
 │   ├── HistoryStore.kt          # 上传日志与统计持久化
@@ -243,6 +249,8 @@ app/src/main/java/top/hugstars/phonestatus/
     └── SettingsScreen.kt        # 主题、上传配置、权限中心、关于
 ```
 
+`app/src/main/aidl/top/hugstars/phonestatus/IHeartRateUserService.aidl` 为 Shizuku 用户服务的心率读取接口。
+
 ## 开源协议
 
 本项目采用 **MITNC-1.0（MIT + NO CLAUDE License）**，不是普通 MIT：
@@ -257,13 +265,14 @@ app/src/main/java/top/hugstars/phonestatus/
 - [WashUI](https://ui.hugstars.top/) / [HugStars/WashUI](https://github.com/HugStars/WashUI) — 界面设计语言参考：配色令牌、卡片、按钮、输入框、开关、标签、弹窗与悬浮导航样式
 - [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) / [miband-hack protocol notes](https://github.com/ptrinh/miband-hack) — 小米穿戴设备私有协议、认证与数据解密研究参考（本项目运行时不直接连接手表 SPP）
 - [HugStars](https://github.com/HugStars) 生态（FlowTime / CloudFlare_Worker / HugStars）— 上传字段与侧边栏展示需求来源
-- Android Health Connect 与 AndroidX Health Connect Client — 心率本地读取
+- [Shizuku API](https://github.com/RikkaApps/Shizuku-API) — 以 adb shell 身份在本地读取小米运动健康 Provider 心率
 - 小米运动健康本地 `DeviceProvider` — 手表电量读取
 
 ## 隐私与免责声明
 
 - 上传地址完全由用户自行配置；应用不会向任何预设云端发送数据。
-- 应用仅在本机读取系统状态、Health Connect 以及小米运动健康 Provider 的公开本地数据。
-- 小米运动健康 Provider 属于非官方接口，小米运动健康后续版本更新可能改变其行为；届时手表电量采集可能失效，其他采集项不受影响。
+- 应用仅在本机读取系统状态、通过 Shizuku 读取小米运动健康 Provider 的本地数据。
+- 小米运动健康 Provider 属于非官方接口，小米运动健康后续版本更新可能改变其行为；届时手表电量或心率采集可能失效，其他采集项不受影响。
+- Shizuku 权限等同于 adb shell 权限，请仅在信任的环境中使用并定期检查授权列表。
 - 本项目为个人自托管工具，与小米 / Redmi / 小米运动健康官方无关。
 - 软件按“现状”提供，不附带任何明示或暗示担保；使用风险由使用者自行承担。

@@ -3,6 +3,7 @@ package top.hugstars.phonestatus
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -124,15 +125,15 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         val nextJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val self = coroutineContext[Job]
             try {
-                val snapshot = runCatching {
-                    StatusCollector.collect(app, configStore.state.value)
-                }.getOrElse { error ->
-                    _previewIssues.value = listOf("预览采集失败：${error.message ?: error.javaClass.simpleName}")
-                    return@launch
-                }
+                val snapshot = StatusCollector.collect(app, configStore.state.value)
                 _previews.value = snapshot.previews
                 _previewIssues.value = snapshot.issues
                 _previewUpdatedAt.value = System.currentTimeMillis()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                val message = error.message ?: error.javaClass.simpleName
+                _previewIssues.value = listOf("预览采集失败：$message")
             } finally {
                 if (previewJob === self) {
                     _refreshing.value = false

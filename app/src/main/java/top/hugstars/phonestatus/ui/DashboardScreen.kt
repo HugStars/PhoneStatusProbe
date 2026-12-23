@@ -70,7 +70,6 @@ fun DashboardScreen(
     val missing = missingPermissionHints(config, permissions)
     WashPageScaffold(
         title = "手机状态探测",
-        subtitle = "本地采集 · 自主上传",
         actions = {
             WashIconButton(
                 icon = themeModeIcon(config.themeMode),
@@ -112,10 +111,7 @@ fun DashboardScreen(
                 }
             }
             item {
-                SectionHeader(
-                    title = "采集项",
-                    subtitle = "关闭后不再采集，也不会出现在上传内容中"
-                )
+                SectionHeader(title = "采集项")
             }
             item {
                 CollectItemGrid(config = config, previews = previews, onToggle = onItemToggle)
@@ -473,14 +469,16 @@ fun missingPermissionHints(config: AppConfig, permissions: PermissionState): Lis
     val items = config.enabledItems
     val result = mutableListOf<String>()
     if (CollectItem.NETWORK in items && !permissions.phoneState) result += "电话状态"
-    if (CollectItem.LOCATION in items && !permissions.foregroundLocation) result += "定位"
-    if (CollectItem.LOCATION in items && permissions.foregroundLocation && !permissions.backgroundLocation) {
+    if (CollectItem.LOCATION in items && !permissions.preciseLocation) result += "精确位置"
+    if (CollectItem.LOCATION in items && permissions.preciseLocation &&
+        !permissions.backgroundLocation
+    ) {
         result += "后台定位"
     }
     if (CollectItem.EARPHONE in items && !permissions.bluetoothConnect) result += "蓝牙连接"
     if (CollectItem.MEDIA in items && !permissions.mediaAccess) result += "通知使用权"
-    if (CollectItem.HEART_RATE in items && !permissions.healthConnectPermission) {
-        result += "Health Connect 心率"
+    if (CollectItem.HEART_RATE in items && !permissions.shizukuPermission) {
+        result += "Shizuku 授权"
     }
     if (config.autoCollectEnabled && !permissions.exactAlarm) result += "精确闹钟"
     return result

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -21,23 +22,22 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.os.CancellationSignal
+import android.os.Looper
 import android.provider.Settings
 import android.telephony.TelephonyManager
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.HealthConnectFeatures
-import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
-import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.RestingHeartRateRecord
-import androidx.health.connect.client.request.ReadRecordsRequest
-import androidx.health.connect.client.time.TimeRangeFilter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.CollectItem
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 一次采集的结果
@@ -59,9 +59,9 @@ data class CollectSnapshot(
 object StatusCollector {
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-    private const val HEART_RATE_LOOKBACK_DAYS = 29L
-    private const val HEART_RATE_HISTORY_DAYS = 365L
     private const val MEDIA_FALLBACK_TEXT_LIMIT = 40
+    private const val GPS_MAX_AGE_MS = 10 * 60 * 1000L
+    private const val GPS_FIX_TIMEOUT_MS = 4_000L
 
     /** 常见视频应用包名前缀，用于区分视频与音频播放 */
     private val VIDEO_PACKAGE_PREFIXES = listOf(
@@ -103,24 +103,16 @@ object StatusCollector {
         val previews = mutableMapOf<CollectItem, String>()
         val phone = JSONObject()
 
-        runCatching { collectPhoneBattery(context, config, phone, previews) }
-            .onFailure { issues += "手机电量：${reason(it)}" }
-        runCatching { collectNetwork(context, config, phone, previews) }
-            .onFailure { issues += "网络：${reason(it)}" }
-        runCatching { collectLocation(context, config, phone, previews, issues) }
-            .onFailure { issues += "位置：${reason(it)}" }
-        runCatching { collectAudio(context, config, phone, previews) }
-            .onFailure { issues += "音量与勿扰：${reason(it)}" }
+        collectSafely("手机电量", issues) { collectPhoneBattery(context, config, phone, previews) }
+        collectSafely("网络", issues) { collectNetwork(context, config, phone, previews) }
+        collectSafely("位置", issues) { collectLocation(context, config, phone, previews, issues) }
+        collectSafely("音量与勿扰", issues) { collectAudio(context, config, phone, previews) }
         if (phone.length() > 0) payload.put("phone", phone)
 
-        runCatching { collectEarphone(context, config, payload, previews, issues) }
-            .onFailure { issues += "耳机：${reason(it)}" }
-        runCatching { collectMedia(context, config, payload, previews, issues) }
-            .onFailure { issues += "媒体：${reason(it)}" }
-        runCatching { collectWatch(context, config, payload, previews, issues) }
-            .onFailure { issues += "手表：${reason(it)}" }
-        runCatching { collectHeartRate(context, config, payload, previews, issues) }
-            .onFailure { issues += "心率：${reason(it)}" }
+        collectSafely("耳机", issues) { collectEarphone(context, config, payload, previews, issues) }
+        collectSafely("媒体", issues) { collectMedia(context, config, payload, previews, issues) }
+        collectSafely("手表", issues) { collectWatch(context, config, payload, previews, issues) }
+        collectSafely("心率", issues) { collectHeartRate(context, config, payload, previews, issues) }
         config.enabledItems.forEach { item ->
             if (previews[item].isNullOrBlank()) previews[item] = "暂无数据"
         }
@@ -131,6 +123,26 @@ object StatusCollector {
             previews = previews,
             hasUploadableData = payload.length() > 2
         )
+    }
+
+    /**
+     * 执行单个采集项，协程取消时向上抛出
+     * @param label 提示前缀
+     * @param issues 采集提示列表
+     * @param block 采集逻辑
+     */
+    private suspend fun collectSafely(
+        label: String,
+        issues: MutableList<String>,
+        block: suspend () -> Unit
+    ) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            issues += "$label：${reason(e)}"
+        }
     }
 
     /**
@@ -288,9 +300,9 @@ object StatusCollector {
     }
 
     /**
-     * 采集最近一次已知位置
+     * 采集 GPS 位置
      */
-    private fun collectLocation(
+    private suspend fun collectLocation(
         context: Context,
         config: AppConfig,
         phone: JSONObject,
@@ -298,27 +310,38 @@ object StatusCollector {
         issues: MutableList<String>
     ) {
         if (CollectItem.LOCATION !in config.enabledItems) return
-        if (!Permissions.hasForegroundLocation(context)) {
-            issues += "位置：未授予定位权限"
-            previews[CollectItem.LOCATION] = "未授予定位权限"
+        if (!Permissions.hasPreciseLocation(context)) {
+            issues += "位置：未授予精确位置权限"
+            previews[CollectItem.LOCATION] = "未授予精确位置权限"
             return
         }
-        val best = readLastLocation(context)
+        val manager = context.getSystemService(LocationManager::class.java)
+        if (manager == null) {
+            issues += "位置：系统定位服务不可用"
+            previews[CollectItem.LOCATION] = "定位服务不可用"
+            return
+        }
+        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            issues += "位置：GPS 未开启"
+            previews[CollectItem.LOCATION] = "请开启 GPS"
+            return
+        }
+        val best = withContext(Dispatchers.IO) { readGpsLocation(manager, context) }
         phone.put("location", best?.let { loc ->
             JSONObject().apply {
                 put("latitude", loc.latitude)
                 put("longitude", loc.longitude)
                 put("accuracy", loc.accuracy.toDouble())
-                put("provider", loc.provider ?: "unknown")
+                put("provider", loc.provider ?: LocationManager.GPS_PROVIDER)
                 put("time", loc.time)
             }
         } ?: JSONObject.NULL)
         previews[CollectItem.LOCATION] = if (best == null) {
-            "暂无已知位置"
+            "暂无 GPS 位置"
         } else {
             String.format(
                 java.util.Locale.US,
-                "%.4f, %.4f · ±%.0fm",
+                "GPS · %.4f, %.4f · ±%.0fm",
                 best.latitude,
                 best.longitude,
                 best.accuracy
@@ -326,17 +349,73 @@ object StatusCollector {
         }
     }
 
-    private fun readLastLocation(context: Context): Location? {
-        val manager = context.getSystemService(LocationManager::class.java) ?: return null
-        val providers = linkedSetOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        )
-        runCatching { providers += manager.getProviders(true) }
-        return providers.mapNotNull { provider ->
-            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-        }.maxByOrNull { it.time }
+    /**
+     * 读取 GPS 最近位置，位置过旧或缺失时尝试获取一次新定位
+     * @returns GPS 位置，暂无定位返回 null
+     */
+    @SuppressLint("MissingPermission")
+    private fun readGpsLocation(manager: LocationManager, context: Context): Location? {
+        val last = runCatching {
+            manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+        }.getOrNull()
+        if (last != null && System.currentTimeMillis() - last.time <= GPS_MAX_AGE_MS) return last
+        val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            requestGpsLocation(manager, context)
+        } else {
+            requestGpsLocationLegacy(manager)
+        }
+        return current ?: last
+    }
+
+    /**
+     * Android 11+ 获取一次当前 GPS 定位
+     * @returns 定位结果，超时返回 null
+     */
+    @SuppressLint("MissingPermission")
+    private fun requestGpsLocation(manager: LocationManager, context: Context): Location? {
+        val latch = CountDownLatch(1)
+        val result = AtomicReference<Location?>()
+        val cancellation = CancellationSignal()
+        runCatching {
+            manager.getCurrentLocation(
+                LocationManager.GPS_PROVIDER,
+                cancellation,
+                context.mainExecutor
+            ) { location ->
+                result.set(location)
+                latch.countDown()
+            }
+        }.onFailure { return null }
+        val received = latch.await(GPS_FIX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        if (!received) cancellation.cancel()
+        return if (received) result.get() else null
+    }
+
+    /**
+     * Android 10 获取一次当前 GPS 定位
+     * @returns 定位结果，超时返回 null
+     */
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun requestGpsLocationLegacy(manager: LocationManager): Location? {
+        val latch = CountDownLatch(1)
+        val result = AtomicReference<Location?>()
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                result.set(location)
+                latch.countDown()
+            }
+        }
+        runCatching {
+            manager.requestSingleUpdate(
+                LocationManager.GPS_PROVIDER,
+                listener,
+                Looper.getMainLooper()
+            )
+        }.onFailure { return null }
+        val received = latch.await(GPS_FIX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        if (!received) manager.removeUpdates(listener)
+        return if (received) result.get() else null
     }
 
     /**
@@ -740,9 +819,35 @@ object StatusCollector {
     }
 
     /**
-     * 从 Health Connect 读取近 30 天最新心率，兼容后台定时采集
+     * 格式化心率预览文案
+     * @param bpm 心率值
+     * @param timeMs 记录时间（毫秒）
+     * @returns 例如「90 bpm · 08:50」
      */
-    @OptIn(ExperimentalFeatureAvailabilityApi::class)
+    private fun formatHeartRatePreview(bpm: Number, timeMs: Long): String {
+        val instant = Instant.ofEpochMilli(timeMs)
+        val ageMs = (System.currentTimeMillis() - timeMs).coerceAtLeast(0L)
+        val timeText = if (ageMs > 24L * 60L * 60L * 1000L) {
+            dateTimeFormatter.withZone(ZoneId.systemDefault()).format(instant)
+        } else {
+            timeFormatter.withZone(ZoneId.systemDefault()).format(instant)
+        }
+        return "$bpm bpm · $timeText"
+    }
+
+    /**
+     * 检查 Shizuku 心率读取的前置条件
+     * @returns 不可用时的预览文案与采集提示，可用时返回 null
+     */
+    private fun shizukuIssue(): Pair<String, String>? = when {
+        !Permissions.isShizukuRunning() -> "Shizuku 未运行" to "心率：Shizuku 服务未运行"
+        !Permissions.isShizukuReady() -> "Shizuku 未授权" to "心率：未授权 Shizuku 权限"
+        else -> null
+    }
+
+    /**
+     * 通过 Shizuku 读取小米运动健康本地 Provider 的最新心率
+     */
     private suspend fun collectHeartRate(
         context: Context,
         config: AppConfig,
@@ -751,121 +856,23 @@ object StatusCollector {
         issues: MutableList<String>
     ) {
         if (CollectItem.HEART_RATE !in config.enabledItems) return
-        val available = runCatching {
-            HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
-        }.getOrDefault(false)
-        if (!available) {
-            issues += "心率：Health Connect 不可用"
-            previews[CollectItem.HEART_RATE] = "Health Connect 不可用"
+        shizukuIssue()?.let { (preview, issue) ->
             payload.put("heart_rate", JSONObject.NULL)
+            previews[CollectItem.HEART_RATE] = preview
+            issues += issue
             return
         }
-        val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
-        if (client == null) {
-            issues += "心率：Health Connect 初始化失败"
-            previews[CollectItem.HEART_RATE] = "Health Connect 不可用"
+        val local = ShizukuHeartRate.queryLatest(context)
+        if (local == null) {
             payload.put("heart_rate", JSONObject.NULL)
+            previews[CollectItem.HEART_RATE] = "暂无心率数据"
+            issues += "心率：未能从小米运动健康读取到心率"
             return
         }
-        val permissions = runCatching {
-            client.permissionController.getGrantedPermissions()
-        }.getOrElse { error ->
-            issues += "心率：读取权限状态失败（${reason(error)}）"
-            previews[CollectItem.HEART_RATE] = "读取权限失败"
-            payload.put("heart_rate", JSONObject.NULL)
-            return
-        }
-        val readPermission = HealthPermission.getReadPermission(HeartRateRecord::class)
-        val restingPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
-        val readGranted = permissions.contains(readPermission)
-        val restingGranted = permissions.contains(restingPermission)
-        if (!readGranted && !restingGranted) {
-            issues += "心率：未授权 Health Connect 读取权限"
-            previews[CollectItem.HEART_RATE] = "未授权读取心率"
-            payload.put("heart_rate", JSONObject.NULL)
-            return
-        }
-        val backgroundSupported = runCatching {
-            client.features.getFeatureStatus(
-                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
-            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-        }.getOrDefault(false)
-        val backgroundGranted = !backgroundSupported ||
-            permissions.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
-        if (!backgroundGranted) {
-            issues += "心率：缺少后台读取权限，请在权限中心重新授权"
-        }
-
-        val historyGranted = permissions.contains(
-            HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+        payload.put("heart_rate", local)
+        previews[CollectItem.HEART_RATE] = formatHeartRatePreview(
+            local.optInt("bpm"),
+            local.optLong("time")
         )
-        val lookbackDays = if (historyGranted) HEART_RATE_HISTORY_DAYS else HEART_RATE_LOOKBACK_DAYS
-        val end = Instant.now()
-        val start = end.minus(lookbackDays, ChronoUnit.DAYS)
-        var latestTime: Instant? = null
-        var latestBpm: Long? = null
-        var readError: Throwable? = null
-        if (readGranted) {
-            runCatching {
-                client.readRecords(
-                    ReadRecordsRequest(
-                        recordType = HeartRateRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(start, end),
-                        ascendingOrder = false,
-                        pageSize = 20
-                    )
-                )
-            }.onSuccess { response ->
-                val latest = response.records.flatMap { it.samples }.maxByOrNull { it.time }
-                if (latest != null) {
-                    latestTime = latest.time
-                    latestBpm = latest.beatsPerMinute
-                }
-            }.onFailure { readError = it }
-        }
-        if (latestTime == null && restingGranted) {
-            runCatching {
-                client.readRecords(
-                    ReadRecordsRequest(
-                        recordType = RestingHeartRateRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(start, end),
-                        ascendingOrder = false,
-                        pageSize = 20
-                    )
-                )
-            }.onSuccess { response ->
-                val latest = response.records.maxByOrNull { it.time }
-                if (latest != null) {
-                    latestTime = latest.time
-                    latestBpm = latest.beatsPerMinute
-                }
-            }.onFailure { if (readError == null) readError = it }
-        }
-        val time = latestTime
-        val bpm = latestBpm
-        val error = readError
-        if (time == null || bpm == null) {
-            payload.put("heart_rate", JSONObject.NULL)
-            if (error != null) {
-                issues += "心率：读取 Health Connect 失败（${reason(error)}）"
-                previews[CollectItem.HEART_RATE] = if (!backgroundGranted) "缺少后台权限" else "读取失败"
-            } else {
-                issues += "心率：暂无 Health Connect 记录，请检查小米运动健康是否开启同步"
-                previews[CollectItem.HEART_RATE] = "暂无心率记录"
-            }
-            return
-        }
-        val timeMs = time.toEpochMilli()
-        payload.put("heart_rate", JSONObject().apply {
-            put("bpm", bpm)
-            put("time", timeMs)
-        })
-        val ageMs = (System.currentTimeMillis() - timeMs).coerceAtLeast(0L)
-        val timeText = if (ageMs > 24L * 60L * 60L * 1000L) {
-            dateTimeFormatter.withZone(ZoneId.systemDefault()).format(time)
-        } else {
-            timeFormatter.withZone(ZoneId.systemDefault()).format(time)
-        }
-        previews[CollectItem.HEART_RATE] = "$bpm bpm · $timeText"
     }
 }

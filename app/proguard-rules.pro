@@ -3,6 +3,11 @@
     int getBatteryLevel();
 }
 
+# 保留 Shizuku 用户服务与 AIDL 接口（Shizuku 通过反射实例化并跨进程调用）
+-keep class top.hugstars.phonestatus.collect.HeartRateUserService { *; }
+-keep class top.hugstars.phonestatus.IHeartRateUserService { *; }
+-keep class top.hugstars.phonestatus.IHeartRateUserService$* { *; }
+
 # 保留通知监听服务与广播接收器（清单已声明，R8 默认保留，这里做显式保护）
 -keep class top.hugstars.phonestatus.collect.MediaNotificationListener { *; }
 -keep class top.hugstars.phonestatus.work.CollectAlarmReceiver { *; }

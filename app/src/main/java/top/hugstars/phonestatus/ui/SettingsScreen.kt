@@ -64,7 +64,6 @@ import top.hugstars.phonestatus.config.ThemeMode
 fun SettingsScreen(
     config: AppConfig,
     permissions: PermissionState,
-    nextAlarmAt: Long,
     onSaveUploadSettings: (endpoint: String, interval: String, timeout: String, source: String) -> String?,
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
@@ -75,15 +74,14 @@ fun SettingsScreen(
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
-    onRequestHealthConnect: () -> Unit,
+    onRequestShizuku: () -> Unit,
     onOpenBackgroundLocationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onRequestIgnoreBatteryOptimization: () -> Unit
 ) {
     var confirmHideLauncherIcon by remember { mutableStateOf(false) }
     WashPageScaffold(
-        title = "设置",
-        subtitle = "外观、上传接口、后台调度与权限管理"
+        title = "设置"
     ) { topPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -103,7 +101,6 @@ fun SettingsScreen(
             item {
                 RunSettingsCard(
                     config = config,
-                    nextAlarmAt = nextAlarmAt,
                     onHideRecentsChange = onHideRecentsChange,
                     onHideLauncherIconChange = onHideLauncherIconChange,
                     onAddQuickTile = onAddQuickTile,
@@ -111,7 +108,7 @@ fun SettingsScreen(
                     onRequestHideLauncherConfirm = { confirmHideLauncherIcon = true }
                 )
             }
-            item { SectionHeader(title = "权限中心", subtitle = "只在使用对应采集项时需要") }
+            item { SectionHeader(title = "权限中心") }
             item {
                 PermissionsCard(
                     permissions = permissions,
@@ -119,7 +116,7 @@ fun SettingsScreen(
                     onRequestPhonePermission = onRequestPhonePermission,
                     onRequestBluetoothPermission = onRequestBluetoothPermission,
                     onOpenNotificationAccess = onOpenNotificationAccess,
-                    onRequestHealthConnect = onRequestHealthConnect,
+                    onRequestShizuku = onRequestShizuku,
                     onOpenBackgroundLocationSettings = onOpenBackgroundLocationSettings,
                     onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                     onRequestIgnoreBatteryOptimization = onRequestIgnoreBatteryOptimization
@@ -133,10 +130,8 @@ fun SettingsScreen(
     if (confirmHideLauncherIcon) {
         WashDialog(
             title = "隐藏桌面图标？",
-            message = "隐藏后桌面启动器中的手机状态探测图标会消失。\n\n" +
-                "隐藏时会引导在控制中心添加「手机状态探测」磁贴，之后可从控制中心一键进入；" +
-                "也可以在设置 → 运行方式中手动添加磁贴。\n\n" +
-                "若未添加磁贴，也可用 adb 恢复桌面图标：\n" +
+            message = "隐藏后桌面图标会消失，可通过控制中心「手机状态探测」磁贴进入。\n\n" +
+                "adb 恢复：\n" +
                 "adb shell pm enable top.hugstars.phonestatus/.LauncherAlias",
             confirmLabel = "隐藏图标",
             confirmVariant = WashButtonVariant.DANGER,
@@ -158,13 +153,6 @@ private fun AppearanceCard(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
             color = colors.textPrimary,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = "跟随系统会随设备深色模式自动切换",
-            color = colors.textSecondary,
-            fontSize = 12.sp,
-            lineHeight = 18.sp
         )
         Spacer(Modifier.height(12.dp))
         WashSlidingTabs(
@@ -283,7 +271,6 @@ private fun UploadSettingsCard(
 @Composable
 private fun RunSettingsCard(
     config: AppConfig,
-    nextAlarmAt: Long,
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
     onAddQuickTile: () -> Unit,
@@ -299,7 +286,6 @@ private fun RunSettingsCard(
             icon = Icons.Outlined.PhoneAndroid,
             tint = colors.accentText,
             title = "在最近任务中隐藏",
-            detail = "开启后不会出现在多任务切换列表",
             checked = config.hideFromRecents,
             onCheckedChange = onHideRecentsChange
         )
@@ -308,7 +294,7 @@ private fun RunSettingsCard(
             icon = Icons.Outlined.VisibilityOff,
             tint = colors.helpText,
             title = "隐藏桌面图标",
-            detail = "隐藏后可通过快捷设置磁贴进入",
+            detail = "通过快捷设置磁贴进入",
             checked = config.hideLauncherIcon,
             onCheckedChange = { checked ->
                 if (checked) {
@@ -323,7 +309,7 @@ private fun RunSettingsCard(
             icon = Icons.Outlined.Bedtime,
             tint = colors.accentText,
             title = "锁屏后仅上传一次",
-            detail = "息屏后只执行一次定时上传，之后等待亮屏恢复；手动上传不受影响",
+            detail = "息屏期间仅上传一次，亮屏恢复",
             checked = config.lockScreenUploadOnce,
             onCheckedChange = onLockScreenUploadOnceChange
         )
@@ -332,22 +318,10 @@ private fun RunSettingsCard(
             icon = Icons.Outlined.Widgets,
             tint = colors.accentText,
             title = "快捷设置磁贴",
-            detail = "在控制中心添加一键入口，桌面图标隐藏后也能进入",
+            detail = "控制中心一键入口",
             actionLabel = "添加",
             onAction = onAddQuickTile
         )
-        WashDivider()
-        Column(Modifier.padding(vertical = 12.dp)) {
-            KeyValueRow("自动采集", if (config.isRunning) "运行中 · 每 ${config.intervalMinutes} 分钟" else "已暂停")
-            KeyValueRow("下次触发", if (nextAlarmAt > 0L) formatTime(nextAlarmAt) else "未调度")
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "后台调度使用系统闹钟唤醒。关闭自动采集后仅保留手动上传；部分系统省电策略可能延迟非精确闹钟。",
-                color = colors.textTertiary,
-                fontSize = 11.sp,
-                lineHeight = 17.sp
-            )
-        }
     }
 }
 
@@ -399,7 +373,7 @@ private fun SettingSwitchRow(
     icon: ImageVector,
     tint: Color,
     title: String,
-    detail: String,
+    detail: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -419,13 +393,15 @@ private fun SettingSwitchRow(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = detail,
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
+            if (detail.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = detail,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         WashSwitch(checked = checked, onCheckedChange = onCheckedChange)
@@ -439,7 +415,7 @@ private fun PermissionsCard(
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
-    onRequestHealthConnect: () -> Unit,
+    onRequestShizuku: () -> Unit,
     onOpenBackgroundLocationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onRequestIgnoreBatteryOptimization: () -> Unit
@@ -450,9 +426,9 @@ private fun PermissionsCard(
     ) {
         PermissionRow(
             icon = Icons.Outlined.LocationOn,
-            title = "定位权限",
-            detail = "读取最近一次已知位置（精细 / 粗略）",
-            granted = permissions.foregroundLocation,
+            title = "精确位置",
+            detail = "读取 GPS 位置，需授权精确位置权限",
+            granted = permissions.preciseLocation,
             actionLabel = "授权",
             onAction = onRequestLocationPermissions
         )
@@ -460,7 +436,7 @@ private fun PermissionsCard(
         PermissionRow(
             icon = Icons.Outlined.MyLocation,
             title = "后台定位",
-            detail = "后台定时采集位置需设为「始终允许」",
+            detail = "后台定时采集需设为「始终允许」",
             granted = permissions.backgroundLocation,
             actionLabel = "去设置",
             onAction = onOpenBackgroundLocationSettings
@@ -487,7 +463,7 @@ private fun PermissionsCard(
         PermissionRow(
             icon = Icons.Outlined.Notifications,
             title = "通知使用权",
-            detail = "通过媒体会话读取当前歌曲与播放状态",
+            detail = "读取当前媒体播放状态",
             granted = permissions.mediaAccess,
             actionLabel = "去开启",
             onAction = onOpenNotificationAccess
@@ -495,22 +471,22 @@ private fun PermissionsCard(
         WashDivider()
         PermissionRow(
             icon = Icons.Outlined.Favorite,
-            title = "Health Connect 心率",
+            title = "Shizuku 心率读取",
             detail = when {
-                !permissions.healthConnectAvailable -> "设备未安装或未启用 Health Connect"
-                !permissions.healthConnectPermission -> "需授权心率读取与后台读取，用于定时采集"
-                else -> "读取最新心率记录，支持后台定时采集"
+                !permissions.shizukuRunning -> "请先启动 Shizuku"
+                !permissions.shizukuPermission -> "授权后读取小米运动健康心率"
+                else -> "读取小米运动健康本地心率"
             },
-            granted = permissions.healthConnectPermission,
-            actionLabel = if (permissions.healthConnectAvailable) "授权" else "不可用",
-            actionEnabled = permissions.healthConnectAvailable,
-            onAction = onRequestHealthConnect
+            granted = permissions.shizukuPermission,
+            actionLabel = if (permissions.shizukuRunning) "授权" else "未运行",
+            actionEnabled = permissions.shizukuRunning,
+            onAction = onRequestShizuku
         )
         WashDivider()
         PermissionRow(
             icon = Icons.Outlined.Alarm,
             title = "精确闹钟",
-            detail = "保证后台定时任务按设定间隔触发",
+            detail = "保证定时任务按时触发",
             granted = permissions.exactAlarm,
             actionLabel = "去开启",
             onAction = onOpenExactAlarmSettings
@@ -519,7 +495,7 @@ private fun PermissionsCard(
         PermissionRow(
             icon = Icons.Outlined.BatteryChargingFull,
             title = "忽略电池优化",
-            detail = "降低应用在后台被系统限制的概率",
+            detail = "减少后台被系统限制",
             granted = permissions.ignoreBatteryOptimization,
             actionLabel = "去设置",
             onAction = onRequestIgnoreBatteryOptimization
@@ -618,7 +594,7 @@ private fun AboutCard() {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "版本 ${BuildConfig.VERSION_NAME} · 本地采集与上传",
+                    text = "版本 ${BuildConfig.VERSION_NAME}",
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
@@ -636,15 +612,7 @@ private fun AboutCard() {
             }
         )
         KeyValueRow("开源协议", "MITNC-1.0（MIT + NO CLAUDE License）")
-        KeyValueRow("数据来源", "手机系统 API、本机小米运动健康 Provider、Health Connect")
-        KeyValueRow("界面风格", "WashUI（HugStars/WashUI）")
-        KeyValueRow("隐私说明", "所有数据仅发送到你自己配置的上传地址；关闭的采集项不采集、不上传")
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "本项目为个人自托管数据采集工具，与小米、Redmi 官方无关。",
-            color = colors.textTertiary,
-            fontSize = 11.sp,
-            lineHeight = 17.sp
-        )
+        KeyValueRow("数据来源", "手机系统 API、本机小米运动健康 Provider（Shizuku）")
+        KeyValueRow("隐私说明", "仅上传到你配置的地址")
     }
 }

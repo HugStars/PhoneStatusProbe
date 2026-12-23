@@ -9,53 +9,24 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.HealthConnectFeatures
-import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
-import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.RestingHeartRateRecord
+import rikka.shizuku.Shizuku
 
 /**
  * 当前权限与系统能力快照
- * @property healthConnectBackgroundSupported 是否支持 Health Connect 后台读取权限
- * @property healthConnectBackgroundGranted 是否已授予后台读取权限
- * @property healthConnectHistorySupported 是否支持读取 30 天以前历史数据权限
+ * @property shizukuRunning Shizuku 服务是否正在运行
+ * @property shizukuPermission 是否已获得 Shizuku 授权
  */
 data class PermissionState(
-    val foregroundLocation: Boolean = false,
+    val preciseLocation: Boolean = false,
     val backgroundLocation: Boolean = false,
     val phoneState: Boolean = false,
     val bluetoothConnect: Boolean = false,
     val mediaAccess: Boolean = false,
-    val healthConnectAvailable: Boolean = false,
-    val healthConnectPermission: Boolean = false,
-    val healthConnectBackgroundSupported: Boolean = false,
-    val healthConnectBackgroundGranted: Boolean = false,
-    val healthConnectHistorySupported: Boolean = false,
+    val shizukuRunning: Boolean = false,
+    val shizukuPermission: Boolean = false,
     val exactAlarm: Boolean = false,
     val ignoreBatteryOptimization: Boolean = false
 )
-
-/**
- * Health Connect 心率权限细项状态
- * @property available Health Connect 是否可用
- * @property heartRateGranted 是否已授予心率读取权限
- * @property backgroundSupported 是否支持后台读取权限
- * @property backgroundGranted 是否已授予后台读取权限
- * @property historySupported 是否支持历史数据权限
- */
-data class HealthConnectPermissionState(
-    val available: Boolean = false,
-    val heartRateGranted: Boolean = false,
-    val backgroundSupported: Boolean = false,
-    val backgroundGranted: Boolean = false,
-    val historySupported: Boolean = false
-) {
-    /** 是否已具备前台与后台采集心率的完整权限 */
-    val ready: Boolean
-        get() = available && heartRateGranted && (!backgroundSupported || backgroundGranted)
-}
 
 /**
  * 权限与系统设置检查工具
@@ -71,13 +42,12 @@ object Permissions {
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     /**
-     * 是否已授予精确定位权限
+     * 是否已授予精确位置权限（GPS 需要）
      * @param context 应用上下文
-     * @returns 是否有任意定位权限
+     * @returns 是否已授予精确定位权限
      */
-    fun hasForegroundLocation(context: Context): Boolean =
-        isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
-            isGranted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+    fun hasPreciseLocation(context: Context): Boolean =
+        isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION)
 
     /**
      * 是否已授予后台定位权限
@@ -143,41 +113,21 @@ object Permissions {
     }
 
     /**
-     * 检查 Health Connect 是否可用、心率读取及后台读取权限
-     * @param context 应用上下文
-     * @returns Health Connect 权限细项状态
+     * Shizuku 服务是否正在运行
+     * @returns 服务是否可用
      */
-    @OptIn(ExperimentalFeatureAvailabilityApi::class)
-    suspend fun healthConnectState(context: Context): HealthConnectPermissionState {
-        val available = runCatching {
-            HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
+    fun isShizukuRunning(): Boolean =
+        runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+
+    /**
+     * Shizuku 服务是否正在运行且已授权
+     * @returns 是否可用
+     */
+    fun isShizukuReady(): Boolean {
+        if (!isShizukuRunning()) return false
+        return runCatching {
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
-        if (!available) return HealthConnectPermissionState()
-        val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
-            ?: return HealthConnectPermissionState(available = true)
-        val granted = runCatching {
-            client.permissionController.getGrantedPermissions()
-        }.getOrDefault(emptySet())
-        val features = runCatching { client.features }.getOrNull()
-        val backgroundSupported = features?.getFeatureStatus(
-            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
-        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-        val historySupported = features?.getFeatureStatus(
-            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY
-        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-        return HealthConnectPermissionState(
-            available = true,
-            heartRateGranted = granted.contains(
-                HealthPermission.getReadPermission(HeartRateRecord::class)
-            ) || granted.contains(
-                HealthPermission.getReadPermission(RestingHeartRateRecord::class)
-            ),
-            backgroundSupported = backgroundSupported,
-            backgroundGranted = granted.contains(
-                HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
-            ),
-            historySupported = historySupported
-        )
     }
 
     /**
@@ -186,18 +136,18 @@ object Permissions {
      * @returns 权限快照
      */
     suspend fun snapshot(context: Context): PermissionState {
-        val health = healthConnectState(context)
+        val shizukuRunning = isShizukuRunning()
+        val shizukuPermission = shizukuRunning && runCatching {
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
         return PermissionState(
-            foregroundLocation = hasForegroundLocation(context),
+            preciseLocation = hasPreciseLocation(context),
             backgroundLocation = hasBackgroundLocation(context),
             phoneState = hasPhoneState(context),
             bluetoothConnect = hasBluetoothConnect(context),
             mediaAccess = hasNotificationAccess(context),
-            healthConnectAvailable = health.available,
-            healthConnectPermission = health.ready,
-            healthConnectBackgroundSupported = health.backgroundSupported,
-            healthConnectBackgroundGranted = health.backgroundGranted,
-            healthConnectHistorySupported = health.historySupported,
+            shizukuRunning = shizukuRunning,
+            shizukuPermission = shizukuPermission,
             exactAlarm = canScheduleExactAlarms(context),
             ignoreBatteryOptimization = isIgnoringBatteryOptimizations(context)
         )

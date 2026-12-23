@@ -57,7 +57,6 @@ fun LogsScreen(
     var confirmClear by remember { mutableStateOf(false) }
     WashPageScaffold(
         title = "上传日志",
-        subtitle = "统计上传次数、结果与每次请求详情",
         actions = {
             if (history.logs.isNotEmpty()) {
                 WashButton(
@@ -85,10 +84,7 @@ fun LogsScreen(
                 item { LogsEmptyCard() }
             } else {
                 item {
-                    SectionHeader(
-                        title = "历史记录",
-                        subtitle = "共 ${history.logs.size} 条 · 最多保留 60 条"
-                    )
+                    SectionHeader(title = "历史记录")
                 }
                 items(history.logs, key = { it.id }) { log ->
                     LogCard(
@@ -206,7 +202,7 @@ private fun LogsEmptyCard() {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "点击状态页的「手动上传」或开启自动采集后，记录会显示在这里",
+                text = "手动上传或开启自动采集后，记录会显示在这里",
                 color = colors.textSecondary,
                 fontSize = 12.sp,
                 lineHeight = 18.sp

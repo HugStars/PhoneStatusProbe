@@ -115,7 +115,7 @@ fun WashCanvas(content: @Composable BoxScope.() -> Unit) {
 @Composable
 fun WashTopBar(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
@@ -132,17 +132,18 @@ fun WashTopBar(
     } else {
         Modifier
     }
-    val glassBrush = Brush.verticalGradient(
+    // 使用页面整体背景色做半透明遮罩：未滚动时与画布融为一体，滚动时由模糊层透出内容
+    val canvasBrush = Brush.verticalGradient(
         listOf(
-            colors.glass.copy(alpha = 0.72f),
-            colors.glass.copy(alpha = 0.54f)
+            colors.canvas.copy(alpha = 0.84f),
+            colors.canvas.copy(alpha = 0.66f)
         )
     )
     Column(
         modifier = modifier
             .then(boundsTracker)
             .fillMaxWidth()
-            .background(glassBrush)
+            .background(canvasBrush)
             .statusBarsPadding()
             .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
     ) {
@@ -157,15 +158,17 @@ fun WashTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    text = subtitle,
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = subtitle,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (actions != null) {
                 Spacer(Modifier.width(8.dp))
@@ -189,7 +192,7 @@ fun WashTopBar(
 @Composable
 fun WashPageScaffold(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable (topPadding: Dp) -> Unit
 ) {
@@ -199,7 +202,7 @@ fun WashPageScaffold(
     val headerHeight = if (headerHeightPx > 0) {
         with(density) { headerHeightPx.toDp() }
     } else {
-        statusTop + 64.dp
+        statusTop + if (subtitle.isNullOrBlank()) 54.dp else 72.dp
     }
     Box(Modifier.fillMaxSize()) {
         WashBlurLayer(state = LocalWashBackdrop.current, modifier = Modifier.fillMaxSize()) {
@@ -936,6 +939,8 @@ fun WashSlidingTabs(
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(999.dp)
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    val pad = if (compact) 4.dp else 8.dp
+    val gap = if (compact) 4.dp else 8.dp
     Box(
         modifier = modifier
             .clip(shape)
@@ -947,14 +952,13 @@ fun WashSlidingTabs(
                 }
             )
             .border(1.dp, borderColor ?: colors.line, shape)
-            .padding(4.dp)
+            .padding(pad)
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
         ) {
-            val gap = 4.dp
             val itemWidth = (maxWidth - gap * (options.size - 1)) / options.size
             val offset by animateDpAsState(
                 targetValue = (itemWidth + gap) * safeIndex,
@@ -1000,7 +1004,7 @@ fun WashSlidingTabs(
                         Text(
                             text = option.label,
                             color = tint,
-                            fontSize = if (compact) 12.sp else 13.sp,
+                            fontSize = if (compact) 12.sp else 14.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1
                         )
@@ -1045,7 +1049,7 @@ fun BottomNav(selected: MainTab, onSelect: (MainTab) -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1060,7 +1064,7 @@ fun BottomNav(selected: MainTab, onSelect: (MainTab) -> Unit) {
                 selectedIndex = selected.ordinal,
                 onSelect = { onSelect(tabs[it]) },
                 modifier = Modifier.fillMaxWidth(),
-                height = 48.dp,
+                height = 40.dp,
                 compact = false,
                 containerBrush = glassBrush,
                 borderColor = colors.border

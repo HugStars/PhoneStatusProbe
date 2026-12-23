@@ -56,7 +56,6 @@ fun RuntimeScreen(
     }
     WashPageScaffold(
         title = "运行信息",
-        subtitle = "资源占用与后台唤醒记录",
         actions = {
             WashIconButton(
                 icon = Icons.Outlined.Refresh,
@@ -75,20 +74,11 @@ fun RuntimeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { SectionHeader(title = "资源占用", subtitle = "本应用当前进程与本地数据") }
+            item { SectionHeader(title = "资源占用") }
             item { ResourceCard(runtime, onReleaseMemory) }
-            item { SectionHeader(title = "唤醒信息", subtitle = "定时采集闹钟与开机 / 更新恢复") }
+            item { SectionHeader(title = "唤醒信息") }
             item { WakeupSummaryCard(wakeup = wakeup, nextAlarmAt = nextAlarmAt) }
-            item {
-                SectionHeader(
-                    title = "唤醒记录",
-                    subtitle = if (wakeup.records.isEmpty()) {
-                        "暂无记录"
-                    } else {
-                        "最近 ${wakeup.records.size} 条 · 最多保留 30 条"
-                    }
-                )
-            }
+            item { SectionHeader(title = "唤醒记录") }
             item { WakeupRecordsCard(wakeup.records) }
         }
     }
@@ -241,7 +231,7 @@ private fun WakeupRecordsCard(records: List<WakeupRecord>) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "开启自动采集后，定时唤醒与开机恢复会记录在这里",
+                    text = "开启自动采集后记录在这里",
                     color = colors.textTertiary,
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
