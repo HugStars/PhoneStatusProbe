@@ -1,7 +1,6 @@
 package top.hugstars.phonestatus.net
 
 import android.os.SystemClock
-import top.hugstars.phonestatus.collect.StatusCollector
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -26,6 +25,8 @@ data class UploadHttpResult(
  * 极简 JSON POST 上传器，基于 HttpURLConnection，避免引入额外网络库
  */
 object StatusUploader {
+    private const val MAX_RESPONSE_CHARS = 4096
+
     /**
      * 校验上传地址是否为合法 HTTP(S) URL
      * @param raw 原始地址
@@ -67,14 +68,14 @@ object StatusUploader {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use { input ->
                 val reader = BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8))
-                val builder = StringBuilder()
-                val buffer = CharArray(1024)
-                while (builder.length < 4096) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    builder.append(buffer, 0, count)
+                val buffer = CharArray(MAX_RESPONSE_CHARS)
+                var count = 0
+                while (count < buffer.size) {
+                    val read = reader.read(buffer, count, buffer.size - count)
+                    if (read < 0) break
+                    count += read
                 }
-                builder.toString().take(4096)
+                String(buffer, 0, count)
             } ?: ""
             val success = code in 200..299
             UploadHttpResult(

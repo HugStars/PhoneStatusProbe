@@ -9,13 +9,11 @@ import android.service.notification.StatusBarNotification
  * @property id 通知编号
  * @property title 通知标题
  * @property text 通知正文
- * @property subText 通知副标题
  */
 data class MediaNotificationInfo(
     val id: Int,
     val title: String,
-    val text: String,
-    val subText: String
+    val text: String
 )
 
 /**
@@ -105,15 +103,13 @@ class MediaNotificationListener : NotificationListenerService() {
             ?.takeIf { it.isNotBlank() && it != appLabel(sbn.packageName) }
             ?: extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
         if (title.isBlank() && text.isBlank()) return
         MediaNotificationCache.update(
             packageName = sbn.packageName,
             info = MediaNotificationInfo(
                 id = sbn.id,
                 title = title,
-                text = text,
-                subText = subText
+                text = text
             )
         )
     }

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -19,7 +18,7 @@ class QuickEntryTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
-            label = "手机状态探测"
+            label = getString(R.string.app_name)
             state = Tile.STATE_INACTIVE
             icon = Icon.createWithResource(
                 this@QuickEntryTileService,
@@ -66,7 +65,7 @@ object QuickTileHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(
                 app,
-                "请在控制中心编辑中添加「手机状态探测」磁贴",
+                "请在控制中心编辑中添加「${app.getString(R.string.app_name)}」磁贴",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -84,7 +83,7 @@ object QuickTileHelper {
         val icon = Icon.createWithResource(app, R.drawable.ic_status_notification)
         manager.requestAddTileService(
             component,
-            "手机状态探测",
+            app.getString(R.string.app_name),
             icon,
             app.mainExecutor
         ) { result ->

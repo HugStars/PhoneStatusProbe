@@ -40,7 +40,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -59,14 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -116,7 +109,6 @@ private val SHEET_SCRIM_COLOR = Color.Black.copy(alpha = 0.32f)
 @Composable
 fun LogsScreen(
     history: HistoryState,
-    selectedLog: UploadLog?,
     onSelectLog: (UploadLog) -> Unit,
     onClearLogs: () -> Unit
 ) {
@@ -507,6 +499,9 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
     val accent = if (log.success) colors.successText else colors.dangerText
     val currentDismiss by rememberUpdatedState(onDismissRequest)
     val dismissThreshold = { panelHeightPx * 0.18f }
+    val applyDrag: (Float) -> Unit = { amount ->
+        dragOffset = (dragOffset + amount).coerceAtLeast(0f)
+    }
     val settlePanel: () -> Unit = {
         if (dragOffset > dismissThreshold()) {
             if (!dragDismissed.value) {
@@ -554,18 +549,14 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
             .nestedScroll(panelScrollConnection)
     ) {
         DetailHandle(
-            onDrag = { amount ->
-                dragOffset = (dragOffset + amount).coerceAtLeast(0f)
-            },
+            onDrag = applyDrag,
             onDragEnd = settlePanel
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .panelDragArea(
-                    onDrag = { amount ->
-                        dragOffset = (dragOffset + amount).coerceAtLeast(0f)
-                    },
+                    onDrag = applyDrag,
                     onDragEnd = settlePanel
                 )
                 .padding(horizontal = 20.dp),

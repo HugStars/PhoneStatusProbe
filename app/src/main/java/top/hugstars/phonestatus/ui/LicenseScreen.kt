@@ -1,5 +1,6 @@
 package top.hugstars.phonestatus.ui
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,7 +116,7 @@ fun LicenseScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit) {
  * @param path assets 内路径
  * @returns 文本内容，失败时返回错误提示
  */
-private fun readAssetText(context: android.content.Context, path: String): String {
+private fun readAssetText(context: Context, path: String): String {
     return runCatching {
         context.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
     }.getOrElse {
@@ -237,7 +238,7 @@ private fun ThirdPartyCard(onOpenUrl: (String) -> Unit) {
                     )
                     Spacer(Modifier.width(6.dp))
                     Icon(
-                        imageVector = Icons.Outlined.OpenInNew,
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                         contentDescription = "打开项目地址",
                         tint = colors.textFaint,
                         modifier = Modifier.size(14.dp)

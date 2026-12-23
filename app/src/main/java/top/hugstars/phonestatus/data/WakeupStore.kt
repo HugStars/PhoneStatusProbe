@@ -139,11 +139,7 @@ class WakeupStore(context: Context) {
                         id = item.optLong("id"),
                         timestamp = item.optLong("timestamp"),
                         type = item.optString("type"),
-                        success = if (item.has("success") && !item.isNull("success")) {
-                            item.optBoolean("success")
-                        } else {
-                            null
-                        },
+                        success = if (item.isNull("success")) null else item.optBoolean("success"),
                         message = item.optString("message")
                     )
                 }

@@ -166,12 +166,9 @@ object UpdateChecker {
             }
         }
         val resolvedVersion = version ?: return null
-        val fixedDownload = configuredDownloadUrl
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && StatusUploader.isValidEndpoint(it) }
         return RemoteRelease(
             version = resolvedVersion,
-            downloadUrl = fixedDownload ?: downloadUrl,
+            downloadUrl = fixedDownloadUrl(configuredDownloadUrl) ?: downloadUrl,
             notes = notes.take(MAX_NOTES_CHARS).trim()
         )
     }
@@ -239,11 +236,17 @@ object UpdateChecker {
             ?: return null
         val version = normalizeVersion(firstLine)
         if (version.isBlank()) return null
-        val fixedDownload = configuredDownloadUrl
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && StatusUploader.isValidEndpoint(it) }
-        return RemoteRelease(version, fixedDownload, "")
+        return RemoteRelease(version, fixedDownloadUrl(configuredDownloadUrl), "")
     }
+
+    /**
+     * 校验用户配置的固定下载地址
+     * @param raw 原始地址
+     * @returns 合法地址，未配置或非法时返回 null
+     */
+    private fun fixedDownloadUrl(raw: String?): String? = raw
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && StatusUploader.isValidEndpoint(it) }
 
     /**
      * 拆分版本号的数字段

@@ -55,7 +55,7 @@ class ConfigStore(context: Context) {
      * @param config 待保存配置
      */
     private fun save(config: AppConfig) {
-        prefs.edit()
+        val editor = prefs.edit()
             .putBoolean(KEY_AUTO, config.autoCollectEnabled)
             .putInt(KEY_INTERVAL, config.intervalMinutes)
             .putString(KEY_ENDPOINT, config.endpointUrl)
@@ -66,12 +66,10 @@ class ConfigStore(context: Context) {
             .putBoolean(KEY_LOCK_SCREEN_UPLOAD_ONCE, config.lockScreenUploadOnce)
             .putString(KEY_THEME_MODE, config.themeMode.key)
             .putString(KEY_QUIET_CONFIG, config.quietConfig.toJson())
-            .apply {
-                CollectItem.values().forEach { item ->
-                    putBoolean(KEY_ITEM_PREFIX + item.key, item in config.enabledItems)
-                }
-            }
-            .apply()
+        CollectItem.values().forEach { item ->
+            editor.putBoolean(KEY_ITEM_PREFIX + item.key, item in config.enabledItems)
+        }
+        editor.apply()
     }
 
     private companion object {

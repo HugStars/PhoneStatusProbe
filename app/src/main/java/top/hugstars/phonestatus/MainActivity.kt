@@ -2,7 +2,6 @@ package top.hugstars.phonestatus
 
 import android.Manifest
 import android.app.ActivityManager
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.core.view.WindowCompat
@@ -51,7 +48,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.collect.Permissions
-import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.UploadLog
 import top.hugstars.phonestatus.ui.BottomNav
@@ -178,6 +174,16 @@ class MainActivity : ComponentActivity() {
                 }
                 Unit
             }
+            val openAppDetails = { message: String ->
+                openBrowserSettings(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    ),
+                    message
+                )
+                Unit
+            }
 
             val openExternalUrl: (String) -> Unit = { rawUrl ->
                 runCatching {
@@ -192,16 +198,9 @@ class MainActivity : ComponentActivity() {
             }
             val openNotificationAccess = {
                 openBrowserSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), null)
-                Unit
             }
             val openBackgroundLocation = {
-                openBrowserSettings(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:${context.packageName}")
-                    ),
-                    "请在权限中将位置改为「始终允许」"
-                )
+                openAppDetails("请在权限中将位置改为「始终允许」")
             }
             val openExactAlarm = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -213,7 +212,6 @@ class MainActivity : ComponentActivity() {
                         null
                     )
                 }
-                Unit
             }
             val requestIgnoreBattery = {
                 runCatching {
@@ -247,15 +245,8 @@ class MainActivity : ComponentActivity() {
                 if (launched) {
                     Toast.makeText(context, "请在自启动管理中允许本应用", Toast.LENGTH_LONG).show()
                 } else {
-                    openBrowserSettings(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:${context.packageName}")
-                        ),
-                        "请在权限管理中允许自启动"
-                    )
+                    openAppDetails("请在权限管理中允许自启动")
                 }
-                Unit
             }
             val runtimeLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -279,13 +270,7 @@ class MainActivity : ComponentActivity() {
                             val needSettings = permission != null &&
                                 !shouldShowRequestPermissionRationale(permission)
                             if (needSettings) {
-                                openBrowserSettings(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    ),
-                                    "请在系统设置中开启所需权限"
-                                )
+                                openAppDetails("请在系统设置中开启所需权限")
                             } else {
                                 pendingEnableItem = null
                                 vm.showMessage("授权未完成，采集项未开启")
@@ -303,11 +288,9 @@ class MainActivity : ComponentActivity() {
                         Manifest.permission.ACCESS_COARSE_LOCATION
                     )
                 )
-                Unit
             }
             val requestPhone = {
                 runtimeLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE))
-                Unit
             }
             val requestBluetooth = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -315,7 +298,6 @@ class MainActivity : ComponentActivity() {
                 } else {
                     vm.showMessage("当前系统无需蓝牙运行时权限")
                 }
-                Unit
             }
 
             val tryEnableItem: (CollectItem) -> Boolean = { item ->
@@ -445,7 +427,6 @@ class MainActivity : ComponentActivity() {
                                             )
                                             MainTab.LOGS -> LogsScreen(
                                                 history = history,
-                                                selectedLog = selectedLog,
                                                 onSelectLog = { selectedLog = it },
                                                 onClearLogs = vm::clearLogs
                                             )
@@ -562,5 +543,4 @@ class MainActivity : ComponentActivity() {
             runCatching { task.setExcludeFromRecents(hidden) }
         }
     }
-
 }

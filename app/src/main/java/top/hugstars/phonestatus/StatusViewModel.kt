@@ -61,9 +61,6 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     private val _previewIssues = MutableStateFlow<List<String>>(emptyList())
     val previewIssues: StateFlow<List<String>> = _previewIssues.asStateFlow()
 
-    private val _previewUpdatedAt = MutableStateFlow(0L)
-    val previewUpdatedAt: StateFlow<Long> = _previewUpdatedAt.asStateFlow()
-
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -150,7 +147,6 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
                 val snapshot = StatusCollector.collect(app, configStore.state.value)
                 _previews.value = snapshot.previews
                 _previewIssues.value = snapshot.issues
-                _previewUpdatedAt.value = System.currentTimeMillis()
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Throwable) {
@@ -324,6 +320,8 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
                 _messages.emit(outcome.message)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _messages.emit("上传失败：${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -337,7 +335,7 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
      * @param quietConfig 全局与分项静默规则
      */
     fun saveQuietConfig(quietConfig: QuietConfig) {
-        configStore.update { it.copy(quietConfig = quietConfig.normalized()) }
+        configStore.update { it.copy(quietConfig = quietConfig) }
         refreshSystemState()
         refreshPreview()
         _messages.tryEmit("静默时段已保存")

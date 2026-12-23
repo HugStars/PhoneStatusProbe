@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.CollectItem
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -208,12 +209,12 @@ object StatusCollector {
             else -> "未充电"
         }
         val powerText = if (info.charging) {
-            info.chargingPowerW?.let { String.format(java.util.Locale.US, " · %.1fW", it) } ?: ""
+            info.chargingPowerW?.let { String.format(Locale.US, " · %.1fW", it) } ?: ""
         } else {
             ""
         }
         val tempText = info.temperature?.let {
-            String.format(java.util.Locale.US, " · %.1f°C", it)
+            String.format(Locale.US, " · %.1f°C", it)
         } ?: ""
         previews[CollectItem.PHONE_BATTERY] = "${info.level}% · $stateText$powerText$tempText"
     }
@@ -402,7 +403,7 @@ object StatusCollector {
             "暂无位置信息"
         } else {
             String.format(
-                java.util.Locale.US,
+                Locale.US,
                 "%s · %.4f, %.4f · ±%.0fm",
                 locationProviderLabel(best.provider),
                 best.latitude,
@@ -542,6 +543,8 @@ object StatusCollector {
     /**
      * 采集音量、铃声模式与勿扰状态
      */
+    // warning Android 新版本已将旧系统设置键标记过时，读取行为仍兼容
+    @Suppress("DEPRECATION")
     private fun collectAudio(
         context: Context,
         config: AppConfig,
@@ -643,13 +646,10 @@ object StatusCollector {
         val adapter = manager.adapter ?: return JsonOutcome(false, error = "蓝牙不可用")
         if (!adapter.isEnabled) return JsonOutcome(true, null)
         val devices = linkedSetOf<BluetoothDevice>()
-        runCatching { manager.getConnectedDevices(BluetoothProfile.A2DP) }
-            .onSuccess { devices += it }
-        runCatching { manager.getConnectedDevices(BluetoothProfile.HEADSET) }
-            .onSuccess { devices += it }
+        devices += connectedDevices(manager, BluetoothProfile.A2DP)
+        devices += connectedDevices(manager, BluetoothProfile.HEADSET)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { manager.getConnectedDevices(BluetoothProfile.LE_AUDIO) }
-                .onSuccess { devices += it }
+            devices += connectedDevices(manager, BluetoothProfile.LE_AUDIO)
         }
         if (devices.isEmpty()) {
             val audioOutputs = readBluetoothAudioOutputs(context)
@@ -669,25 +669,35 @@ object StatusCollector {
                 val name = matched?.let { deviceName(it) }
                     ?: productName.ifBlank { "蓝牙耳机" }
                 val battery = matched?.let { readBluetoothBattery(it) }
-                return JsonOutcome(true, JSONObject().apply {
-                    put("name", name)
-                    put("connected", true)
-                    if (battery != null) put("battery", battery)
-                })
+                return JsonOutcome(true, earphoneJson(name, battery))
             }
         }
         val device = devices.firstOrNull() ?: return JsonOutcome(true, null)
         val name = deviceName(device).ifBlank { "未知耳机" }
-        val battery = readBluetoothBattery(device)
-        return JsonOutcome(
-            true,
-            JSONObject().apply {
-                put("name", name)
-                put("connected", true)
-                if (battery != null) put("battery", battery)
-            }
-        )
+        return JsonOutcome(true, earphoneJson(name, readBluetoothBattery(device)))
     }
+
+    /**
+     * 读取指定蓝牙协议已连接的设备
+     * @param manager 蓝牙管理器
+     * @param profile 蓝牙协议
+     * @returns 已连接设备列表，失败返回空列表
+     */
+    private fun connectedDevices(manager: BluetoothManager, profile: Int): List<BluetoothDevice> =
+        runCatching { manager.getConnectedDevices(profile) }.getOrDefault(emptyList())
+
+    /**
+     * 构造耳机状态 JSON
+     * @param name 耳机名称
+     * @param battery 电量百分比，读取失败传 null
+     * @returns 耳机 JSON 对象
+     */
+    private fun earphoneJson(name: String, battery: Int?): JSONObject =
+        JSONObject().apply {
+            put("name", name)
+            put("connected", true)
+            if (battery != null) put("battery", battery)
+        }
 
     /**
      * 读取系统当前激活的蓝牙音频输出设备（A2DP / SCO / LE Audio）

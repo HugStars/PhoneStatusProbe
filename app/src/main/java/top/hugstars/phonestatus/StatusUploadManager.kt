@@ -6,7 +6,6 @@ import kotlinx.coroutines.delay
 import top.hugstars.phonestatus.collect.CollectSnapshot
 import top.hugstars.phonestatus.collect.StatusCollector
 import top.hugstars.phonestatus.net.StatusUploader
-import org.json.JSONObject
 
 /**
  * 一次完整采集上传的结果
@@ -57,37 +56,19 @@ class StatusUploadManager(private val context: Context) {
                 }
             }
             val duration = SystemClock.elapsedRealtime() - started
-            AppGraph.historyStore.addResult(
-                trigger = trigger,
-                success = false,
-                httpCode = null,
-                durationMs = duration,
-                endpoint = config.endpointUrl,
-                message = message,
-                payload = pretty,
-                response = ""
-            )
+            recordFailure(trigger, config.endpointUrl, message, duration, pretty)
             return UploadOutcome(false, null, message, duration, snapshot)
         }
 
         if (!StatusUploader.isValidEndpoint(config.endpointUrl)) {
             val message = "未配置合法的上传地址"
             val duration = SystemClock.elapsedRealtime() - started
-            AppGraph.historyStore.addResult(
-                trigger = trigger,
-                success = false,
-                httpCode = null,
-                durationMs = duration,
-                endpoint = config.endpointUrl,
-                message = message,
-                payload = pretty,
-                response = ""
-            )
+            recordFailure(trigger, config.endpointUrl, message, duration, pretty)
             return UploadOutcome(false, null, message, duration, snapshot)
         }
 
         var http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
-        if (!http.success && http.isTimeout && trigger.startsWith("schedule")) {
+        if (!http.success && http.isTimeout && scheduled) {
             // 锁屏 / Doze 下首次网络连接可能较慢，定时上传超时后短暂等待重试一次
             delay(1500L)
             http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
@@ -111,5 +92,32 @@ class StatusUploadManager(private val context: Context) {
             response = http.response
         )
         return UploadOutcome(http.success, http.httpCode, message, http.durationMs, snapshot)
+    }
+
+    /**
+     * 记录一次未发出请求的失败结果
+     * @param trigger 触发来源
+     * @param endpoint 上传地址
+     * @param message 失败原因
+     * @param durationMs 耗时毫秒
+     * @param payload 上传 JSON
+     */
+    private fun recordFailure(
+        trigger: String,
+        endpoint: String,
+        message: String,
+        durationMs: Long,
+        payload: String
+    ) {
+        AppGraph.historyStore.addResult(
+            trigger = trigger,
+            success = false,
+            httpCode = null,
+            durationMs = durationMs,
+            endpoint = endpoint,
+            message = message,
+            payload = payload,
+            response = ""
+        )
     }
 }

@@ -148,7 +148,7 @@ class HistoryStore(context: Context) {
                         timestamp = item.optLong("timestamp"),
                         trigger = item.optString("trigger"),
                         success = item.optBoolean("success"),
-                        httpCode = if (item.has("httpCode") && !item.isNull("httpCode")) item.optInt("httpCode") else null,
+                        httpCode = if (item.isNull("httpCode")) null else item.optInt("httpCode"),
                         durationMs = item.optLong("durationMs"),
                         endpoint = item.optString("endpoint"),
                         message = item.optString("message"),

@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -587,7 +586,6 @@ private fun PermissionsCard(
  * @param granted 是否已授权
  * @param actionLabel 操作按钮文案
  * @param onAction 操作回调
- * @param actionEnabled 按钮是否可用
  * @param modifier 外层修饰
  */
 @Composable
@@ -598,7 +596,6 @@ private fun PermissionRow(
     granted: Boolean,
     actionLabel: String,
     onAction: () -> Unit,
-    actionEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
@@ -643,8 +640,7 @@ private fun PermissionRow(
                 text = actionLabel,
                 onClick = onAction,
                 variant = WashButtonVariant.LINE,
-                size = WashButtonSize.SM,
-                enabled = actionEnabled
+                size = WashButtonSize.SM
             )
         }
     }
