@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
                     if (event == Lifecycle.Event.ON_RESUME) {
                         autoDisableRevokedItems()
                         autoEnablePendingItem()
+                        vm.ensureSchedule()
                         vm.refreshSystemState()
                         vm.refreshPreview()
                         vm.refreshRuntimeInfo()

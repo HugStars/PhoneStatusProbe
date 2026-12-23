@@ -87,8 +87,22 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         config = configStore.state
         history = historyStore.state
         wakeup = AppGraph.wakeupStore.state
+        ensureSchedule()
         refreshSystemState()
         refreshRuntimeInfo()
+    }
+
+    /**
+     * 检查定时采集闹钟是否缺失或已过期，必要时重新调度
+     */
+    fun ensureSchedule() {
+        val current = configStore.state.value
+        val now = System.currentTimeMillis()
+        val next = ScheduleManager.nextAlarmAt(app)
+        if (current.isRunning && (next <= now || !ScheduleManager.isScheduled(app))) {
+            ScheduleManager.reschedule(app, current)
+        }
+        _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
     }
 
     /**

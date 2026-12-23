@@ -52,6 +52,22 @@ object ScheduleManager {
             .getLong(KEY_NEXT_ALARM, 0L)
     }
 
+    /**
+     * 判断采集闹钟是否仍处于已注册状态
+     * @param context 应用上下文
+     * @returns 是否存在对应的 PendingIntent
+     */
+    fun isScheduled(context: Context): Boolean {
+        val app = context.applicationContext
+        val intent = Intent(app, CollectAlarmReceiver::class.java).apply {
+            action = ACTION_COLLECT
+        }
+        val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        return runCatching {
+            PendingIntent.getBroadcast(app, REQUEST_CODE, intent, flags) != null
+        }.getOrDefault(false)
+    }
+
     private fun buildPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, CollectAlarmReceiver::class.java).apply {
             action = ACTION_COLLECT

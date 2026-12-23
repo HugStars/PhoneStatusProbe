@@ -187,7 +187,7 @@ object UpdateConfig {
 
 - 自动采集通过 `AlarmManager` 调度，间隔可设为 1~1440 分钟；默认关闭自动采集，配置好上传地址后手动开启。
 - 有精确闹钟权限时使用 `setExactAndAllowWhileIdle`；未授权时退回 `setAndAllowWhileIdle`，在系统深度省电（Doze）下可能被延后。
-- 开机或应用升级后会通过 `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` 恢复调度。
+- 开机或应用升级后会通过 `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` 恢复调度；打开 App 或返回前台时也会检查闹钟是否缺失或过期并自动补建，避免强制停止/覆盖安装后定时任务丢失。
 - 正常模式下不使用常驻前台服务，不常驻通知；进程可在后台被回收，到点由闹钟唤醒完成一次采集上传。
 - 建议在权限中心开启「精确闹钟」和「忽略电池优化」，并在「设置 → 运行方式 → 自启动」进入系统自启动管理允许本应用（MIUI 等国产 ROM 需要）。
 - 位置采集优先 GPS：优先读取 GPS 最近位置，超过 10 分钟或缺失时尝试获取一次新定位；GPS 未开启或获取失败时回退网络定位（WiFi / 基站），`provider` 会按实际来源记录为 `gps` 或 `network`，每次定位尝试最长等待约 3 秒。
