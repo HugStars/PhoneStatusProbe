@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -1231,7 +1232,15 @@ internal fun Modifier.timelineCardSegment(
                     size = Size(size.width, size.height + topExt + bottomExt),
                     cornerRadius = CornerRadius(corner, corner)
                 )
-                val stroke = 1.dp.toPx()
+            }
+        }
+        .drawWithContent {
+            drawContent()
+            val corner = 24.dp.toPx()
+            val topExt = if (isFirst) 0f else corner
+            val bottomExt = if (isLast) 0f else corner
+            val stroke = 1.dp.toPx()
+            clipRect(0f, 0f, size.width, size.height) {
                 drawRoundRect(
                     color = colors.border,
                     topLeft = Offset(stroke / 2f, -topExt + stroke / 2f),

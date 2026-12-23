@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,6 +76,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -494,6 +499,35 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var panelHeightPx by remember { mutableIntStateOf(0) }
     val accent = if (log.success) colors.successText else colors.dangerText
+    val currentDismiss by rememberUpdatedState(onDismissRequest)
+    val settlePanel: (Float) -> Unit = { velocity ->
+        if (dragOffset > panelHeightPx * 0.18f || velocity > 900f) {
+            currentDismiss()
+        } else if (dragOffset > 0f) {
+            dragOffset = 0f
+        }
+    }
+    val panelScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (available.y <= 0f) return Offset.Zero
+                dragOffset = (dragOffset + available.y).coerceAtLeast(0f)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity
+            ): Velocity {
+                settlePanel(available.y)
+                return Velocity.Zero
+            }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -502,22 +536,23 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
             .onSizeChanged { panelHeightPx = it.height }
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             .background(colors.dialog)
+            .nestedScroll(panelScrollConnection)
     ) {
         DetailHandle(
             onDrag = { amount ->
                 dragOffset = (dragOffset + amount).coerceAtLeast(0f)
             },
-            onDragEnd = {
-                if (dragOffset > panelHeightPx * 0.18f) {
-                    onDismissRequest()
-                } else {
-                    dragOffset = 0f
-                }
-            }
+            onDragEnd = { settlePanel(0f) }
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .panelDragArea(
+                    onDrag = { amount ->
+                        dragOffset = (dragOffset + amount).coerceAtLeast(0f)
+                    },
+                    onDragEnd = { settlePanel(0f) }
+                )
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -555,6 +590,25 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
 }
 
 /**
+ * 可拖拽区域：跟随手指垂直位移并在松手时回调
+ * @param onDrag 拖动位移回调（像素）
+ * @param onDragEnd 拖动结束回调
+ */
+private fun Modifier.panelDragArea(
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit
+): Modifier = pointerInput(Unit) {
+    detectVerticalDragGestures(
+        onVerticalDrag = { change, dragAmount ->
+            change.consume()
+            onDrag(dragAmount)
+        },
+        onDragEnd = onDragEnd,
+        onDragCancel = onDragEnd
+    )
+}
+
+/**
  * 弹框顶部拖动条，支持下滑关闭
  * @param onDrag 拖动位移回调（像素）
  * @param onDragEnd 拖动结束回调
@@ -566,16 +620,7 @@ private fun DetailHandle(onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        onDrag(dragAmount)
-                    },
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragEnd
-                )
-            },
+            .panelDragArea(onDrag = onDrag, onDragEnd = onDragEnd),
         contentAlignment = Alignment.Center
     ) {
         Box(
