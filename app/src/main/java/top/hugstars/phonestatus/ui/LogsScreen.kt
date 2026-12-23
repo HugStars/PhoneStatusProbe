@@ -12,6 +12,8 @@ import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -498,11 +501,18 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
         .coerceAtMost(720.dp)
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var panelHeightPx by remember { mutableIntStateOf(0) }
+    val scrollState = rememberScrollState()
+    val dragAtTop = remember { mutableStateOf(false) }
+    val dragDismissed = remember { mutableStateOf(false) }
     val accent = if (log.success) colors.successText else colors.dangerText
     val currentDismiss by rememberUpdatedState(onDismissRequest)
-    val settlePanel: (Float) -> Unit = { velocity ->
-        if (dragOffset > panelHeightPx * 0.18f || velocity > 900f) {
-            currentDismiss()
+    val dismissThreshold = { panelHeightPx * 0.18f }
+    val settlePanel: () -> Unit = {
+        if (dragOffset > dismissThreshold()) {
+            if (!dragDismissed.value) {
+                dragDismissed.value = true
+                currentDismiss()
+            }
         } else if (dragOffset > 0f) {
             dragOffset = 0f
         }
@@ -514,8 +524,13 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (available.y <= 0f) return Offset.Zero
+                // 只有本次手势开始时内容已在顶部，才允许继续下拉拖动弹框
+                if (available.y <= 0f || !dragAtTop.value) return Offset.Zero
                 dragOffset = (dragOffset + available.y).coerceAtLeast(0f)
+                if (dragOffset > dismissThreshold() && !dragDismissed.value) {
+                    dragDismissed.value = true
+                    currentDismiss()
+                }
                 return Offset(0f, available.y)
             }
 
@@ -523,7 +538,7 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
                 consumed: Velocity,
                 available: Velocity
             ): Velocity {
-                settlePanel(available.y)
+                if (!dragDismissed.value && dragOffset > 0f) dragOffset = 0f
                 return Velocity.Zero
             }
         }
@@ -542,7 +557,7 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
             onDrag = { amount ->
                 dragOffset = (dragOffset + amount).coerceAtLeast(0f)
             },
-            onDragEnd = { settlePanel(0f) }
+            onDragEnd = settlePanel
         )
         Row(
             modifier = Modifier
@@ -551,7 +566,7 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
                     onDrag = { amount ->
                         dragOffset = (dragOffset + amount).coerceAtLeast(0f)
                     },
-                    onDragEnd = { settlePanel(0f) }
+                    onDragEnd = settlePanel
                 )
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -578,7 +593,16 @@ private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            dragAtTop.value = scrollState.value == 0
+                        }
+                    }
+                    .verticalScroll(scrollState)
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 12.dp)
