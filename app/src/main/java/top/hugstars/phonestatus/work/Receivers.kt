@@ -1,5 +1,6 @@
 package top.hugstars.phonestatus.work
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -33,7 +34,8 @@ class CollectAlarmReceiver : BroadcastReceiver() {
                     // 锁屏期间已经上传过一次，等待亮屏后再恢复
                     return@launch
                 }
-                val result = runCatching { AppGraph.uploadManager.runUpload("schedule") }
+                val trigger = if (isScreenLocked(context)) "schedule_lock" else "schedule_bg"
+                val result = runCatching { AppGraph.uploadManager.runUpload(trigger) }
                 val outcome = result.getOrNull()
                 val success = outcome?.success ?: false
                 val detail = outcome?.message
@@ -49,6 +51,17 @@ class CollectAlarmReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * 判断当前是否处于锁屏或息屏状态
+ * @param context 应用上下文
+ * @returns 锁屏或息屏时返回 true
+ */
+private fun isScreenLocked(context: Context): Boolean = runCatching {
+    val power = context.getSystemService(PowerManager::class.java)
+    val keyguard = context.getSystemService(KeyguardManager::class.java)
+    power?.isInteractive == false || keyguard?.isKeyguardLocked == true
+}.getOrDefault(false)
 
 /**
  * 开机或应用更新后恢复定时任务

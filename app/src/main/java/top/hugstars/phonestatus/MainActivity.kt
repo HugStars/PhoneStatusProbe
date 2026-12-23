@@ -66,17 +66,18 @@ import top.hugstars.phonestatus.ui.missingPermissionHints
  */
 class MainActivity : ComponentActivity() {
     private val vm: StatusViewModel by viewModels()
-    private var enableHeartRateAfterGrant = false
+    private var pendingEnableItem: CollectItem? = null
 
     private val shizukuPermissionListener = object : Shizuku.OnRequestPermissionResultListener {
         override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
             if (requestCode != SHIZUKU_PERMISSION_REQUEST_CODE) return
             val granted = grantResult == PackageManager.PERMISSION_GRANTED
             vm.showMessage(if (granted) "Shizuku 权限已授予" else "Shizuku 权限被拒绝")
-            if (granted && enableHeartRateAfterGrant) {
-                vm.setItemEnabled(CollectItem.HEART_RATE, true)
+            if (granted) {
+                autoEnablePendingItem()
+            } else if (pendingEnableItem == CollectItem.HEART_RATE) {
+                pendingEnableItem = null
             }
-            enableHeartRateAfterGrant = false
             vm.refreshSystemState()
             vm.refreshPreview()
         }
@@ -116,14 +117,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val runtimeLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestMultiplePermissions()
-            ) {
-                vm.refreshSystemState()
-                vm.refreshPreview()
-                vm.showMessage("权限状态已更新")
-            }
-
             LaunchedEffect(Unit) {
                 vm.messages.collect { text ->
                     Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -138,6 +131,8 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(lifecycleOwner, config.hideFromRecents) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
+                        autoDisableRevokedItems()
+                        autoEnablePendingItem()
                         vm.refreshSystemState()
                         vm.refreshPreview()
                         vm.refreshRuntimeInfo()
@@ -211,37 +206,73 @@ class MainActivity : ComponentActivity() {
                 }
                 Unit
             }
-            val requestShizuku: (Boolean) -> Unit = { autoEnable ->
+            val runtimeLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                val pending = pendingEnableItem
+                if (pending != null) {
+                    when {
+                        isItemReady(pending) -> autoEnablePendingItem()
+                        pending == CollectItem.LOCATION &&
+                            Permissions.hasPreciseLocation(context) -> {
+                            vm.showMessage("请将位置权限设为「始终允许」")
+                            openBackgroundLocation()
+                        }
+                        else -> {
+                            val permission = when (pending) {
+                                CollectItem.NETWORK -> Manifest.permission.READ_PHONE_STATE
+                                CollectItem.LOCATION -> Manifest.permission.ACCESS_FINE_LOCATION
+                                CollectItem.EARPHONE -> Manifest.permission.BLUETOOTH_CONNECT
+                                else -> null
+                            }
+                            val needSettings = permission != null &&
+                                !shouldShowRequestPermissionRationale(permission)
+                            if (needSettings) {
+                                openBrowserSettings(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    ),
+                                    "请在系统设置中开启所需权限"
+                                )
+                            } else {
+                                pendingEnableItem = null
+                                vm.showMessage("授权未完成，采集项未开启")
+                            }
+                        }
+                    }
+                }
+                vm.refreshSystemState()
+                vm.refreshPreview()
+            }
+            val requestShizuku = {
                 when {
                     !Permissions.isShizukuRunning() -> {
-                        enableHeartRateAfterGrant = false
+                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
                         vm.showMessage("Shizuku 服务未运行，请先启动 Shizuku")
                     }
                     Permissions.isShizukuReady() -> {
-                        enableHeartRateAfterGrant = false
+                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
                         vm.showMessage("Shizuku 权限已授予")
                     }
                     runCatching { Shizuku.isPreV11() }.getOrDefault(true) -> {
-                        enableHeartRateAfterGrant = false
+                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
                         vm.showMessage("Shizuku 版本过低，请升级 Shizuku")
                     }
                     runCatching { Shizuku.shouldShowRequestPermissionRationale() }
                         .getOrDefault(true) -> {
-                        enableHeartRateAfterGrant = false
                         openShizukuManager()
                     }
-                    else -> {
-                        enableHeartRateAfterGrant = autoEnable
-                        runCatching {
-                            Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
-                            vm.showMessage("请在 Shizuku 弹窗中允许本应用")
-                        }.onFailure {
-                            enableHeartRateAfterGrant = false
-                            val message = it.message ?: it.javaClass.simpleName
-                            vm.showMessage("请求 Shizuku 授权失败：$message")
-                        }
+                    else -> runCatching {
+                        Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
+                        vm.showMessage("请在 Shizuku 弹窗中允许本应用")
+                    }.onFailure {
+                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
+                        val message = it.message ?: it.javaClass.simpleName
+                        vm.showMessage("请求 Shizuku 授权失败：$message")
                     }
                 }
+                Unit
             }
             val requestLocation = {
                 runtimeLauncher.launch(
@@ -268,17 +299,20 @@ class MainActivity : ComponentActivity() {
             val tryEnableItem: (CollectItem) -> Boolean = { item ->
                 when (item) {
                     CollectItem.NETWORK -> if (Permissions.hasPhoneState(context)) true else {
+                        pendingEnableItem = item
                         vm.showMessage("需先授权电话状态权限")
                         requestPhone()
                         false
                     }
                     CollectItem.LOCATION -> when {
                         !Permissions.hasPreciseLocation(context) -> {
+                            pendingEnableItem = item
                             vm.showMessage("需先授权精确位置权限（GPS）")
                             requestLocation()
                             false
                         }
                         !Permissions.hasBackgroundLocation(context) -> {
+                            pendingEnableItem = item
                             vm.showMessage("需将位置权限设为「始终允许」")
                             openBackgroundLocation()
                             false
@@ -288,17 +322,20 @@ class MainActivity : ComponentActivity() {
                     CollectItem.EARPHONE -> if (Permissions.hasBluetoothConnect(context)) {
                         true
                     } else {
+                        pendingEnableItem = item
                         vm.showMessage("需先授权蓝牙连接权限")
                         requestBluetooth()
                         false
                     }
                     CollectItem.MEDIA -> if (Permissions.hasNotificationAccess(context)) true else {
+                        pendingEnableItem = item
                         vm.showMessage("需先开启通知使用权")
                         openNotificationAccess()
                         false
                     }
                     CollectItem.HEART_RATE -> if (Permissions.isShizukuReady()) true else {
-                        requestShizuku(true)
+                        pendingEnableItem = item
+                        requestShizuku()
                         false
                     }
                     else -> true
@@ -306,9 +343,13 @@ class MainActivity : ComponentActivity() {
             }
             val onItemToggle: (CollectItem, Boolean) -> Unit = { item, enabled ->
                 if (!enabled) {
+                    if (pendingEnableItem == item) pendingEnableItem = null
                     vm.setItemEnabled(item, false)
-                } else if (tryEnableItem(item)) {
-                    vm.setItemEnabled(item, true)
+                } else {
+                    pendingEnableItem = null
+                    if (tryEnableItem(item)) {
+                        vm.setItemEnabled(item, true)
+                    }
                 }
             }
             val onAutoToggle: (Boolean) -> Unit = { enabled ->
@@ -392,7 +433,7 @@ class MainActivity : ComponentActivity() {
                                             onRequestPhonePermission = requestPhone,
                                             onRequestBluetoothPermission = requestBluetooth,
                                             onOpenNotificationAccess = openNotificationAccess,
-                                            onRequestShizuku = { requestShizuku(false) },
+                                            onRequestShizuku = requestShizuku,
                                             onOpenBackgroundLocationSettings = openBackgroundLocation,
                                             onOpenExactAlarmSettings = openExactAlarm,
                                             onRequestIgnoreBatteryOptimization = requestIgnoreBattery
@@ -417,6 +458,53 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         super.onDestroy()
+    }
+
+    /**
+     * 判断采集项当前是否具备开启条件
+     * @param item 采集项
+     * @returns 是否已具备所需权限
+     */
+    private fun isItemReady(item: CollectItem): Boolean = when (item) {
+        CollectItem.NETWORK -> Permissions.hasPhoneState(this)
+        CollectItem.LOCATION -> Permissions.hasPreciseLocation(this) &&
+            Permissions.hasBackgroundLocation(this)
+        CollectItem.EARPHONE -> Permissions.hasBluetoothConnect(this)
+        CollectItem.MEDIA -> Permissions.hasNotificationAccess(this)
+        CollectItem.HEART_RATE -> Permissions.isShizukuReady()
+        else -> true
+    }
+
+    /**
+     * 若等待授权的采集项权限已齐全则自动开启
+     */
+    private fun autoEnablePendingItem() {
+        val item = pendingEnableItem ?: return
+        if (!isItemReady(item)) return
+        pendingEnableItem = null
+        vm.setItemEnabled(item, true)
+        vm.showMessage("已授权并开启：${item.title}")
+    }
+
+    /**
+     * 权限在系统设置中被撤销后自动关闭对应采集项
+     * 心率仅在 Shizuku 正在运行但授权失效时关闭，服务未启动时保留配置
+     */
+    private fun autoDisableRevokedItems() {
+        val disabled = mutableListOf<CollectItem>()
+        AppGraph.configStore.state.value.enabledItems.forEach { item ->
+            val revoked = when (item) {
+                CollectItem.HEART_RATE ->
+                    Permissions.isShizukuRunning() && !Permissions.isShizukuReady()
+                CollectItem.NETWORK, CollectItem.LOCATION,
+                CollectItem.EARPHONE, CollectItem.MEDIA -> !isItemReady(item)
+                else -> false
+            }
+            if (revoked) disabled += item
+        }
+        if (disabled.isEmpty()) return
+        disabled.forEach { vm.setItemEnabled(it, false) }
+        vm.showMessage("权限已失效，已关闭：${disabled.joinToString("、") { it.title }}")
     }
 
     /**

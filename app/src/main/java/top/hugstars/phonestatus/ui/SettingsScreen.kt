@@ -23,7 +23,7 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Notifications
@@ -470,7 +470,7 @@ private fun PermissionsCard(
         )
         WashDivider()
         PermissionRow(
-            icon = Icons.Outlined.Favorite,
+            icon = Icons.Outlined.FavoriteBorder,
             title = "Shizuku 心率读取",
             detail = when {
                 !permissions.shizukuRunning -> "请先启动 Shizuku"
@@ -613,6 +613,10 @@ private fun AboutCard() {
         )
         KeyValueRow("开源协议", "MITNC-1.0（MIT + NO CLAUDE License）")
         KeyValueRow("数据来源", "手机系统 API、本机小米运动健康 Provider（Shizuku）")
-        KeyValueRow("隐私说明", "仅上传到你配置的地址")
+        KeyValueRow(
+            "采集项",
+            "手机电量、网络状态、位置信息、音量与勿扰、耳机状态、媒体播放、手表电量、心率（仅开启项）"
+        )
+        KeyValueRow("隐私说明", "关闭项不采集、不上传；数据仅发送到你配置的上传地址")
     }
 }

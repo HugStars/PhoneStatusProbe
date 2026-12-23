@@ -20,7 +20,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MusicNote
@@ -436,7 +436,7 @@ fun itemIcon(item: CollectItem): ImageVector = when (item) {
     CollectItem.EARPHONE -> Icons.Outlined.Headphones
     CollectItem.MEDIA -> Icons.Outlined.MusicNote
     CollectItem.WATCH -> Icons.Outlined.Watch
-    CollectItem.HEART_RATE -> Icons.Outlined.Favorite
+    CollectItem.HEART_RATE -> Icons.Outlined.FavoriteBorder
 }
 
 /**

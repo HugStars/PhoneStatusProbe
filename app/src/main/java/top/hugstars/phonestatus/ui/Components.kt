@@ -81,6 +81,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -431,7 +432,7 @@ fun WashIconButton(
             .size(size)
             .clip(shape)
             .background(if (bordered) colors.surface else Color.Transparent)
-            .then(if (bordered) Modifier.border(1.dp, colors.line, shape) else Modifier)
+            .then(if (bordered) Modifier.border(1.dp, colors.border, shape) else Modifier)
             .clickable(enabled = !loading, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -803,6 +804,8 @@ private fun Modifier.washFocusRing(color: Color): Modifier = drawBehind {
  * @param color 数值颜色
  * @param modifier 外层修饰
  * @param compact 是否紧凑
+ * @param selected 是否处于选中状态
+ * @param onClick 可选点击事件
  */
 @Composable
 fun WashStat(
@@ -810,13 +813,16 @@ fun WashStat(
     value: String,
     color: Color,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(colors.soft)
+            .background(if (selected) colors.highlight else colors.soft)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(
                 horizontal = if (compact) 8.dp else 12.dp,
                 vertical = if (compact) 9.dp else 11.dp
@@ -824,7 +830,11 @@ fun WashStat(
     ) {
         Text(
             text = label,
-            color = colors.textTertiary,
+            color = if (selected) {
+                colors.onHighlight.copy(alpha = 0.72f)
+            } else {
+                colors.textTertiary
+            },
             fontSize = 11.sp,
             lineHeight = 15.sp,
             maxLines = 1
@@ -832,7 +842,7 @@ fun WashStat(
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
-            color = color,
+            color = if (selected) colors.onHighlight else color,
             fontSize = if (compact) 16.sp else 18.sp,
             fontWeight = FontWeight.SemiBold,
             lineHeight = if (compact) 21.sp else 24.sp,
@@ -1107,6 +1117,7 @@ fun KeyValueRow(
             color = valueColor ?: colors.textPrimary,
             fontSize = 13.sp,
             lineHeight = 20.sp,
+            style = TextStyle(lineBreak = LineBreak.Paragraph),
             modifier = Modifier.weight(1f)
         )
     }

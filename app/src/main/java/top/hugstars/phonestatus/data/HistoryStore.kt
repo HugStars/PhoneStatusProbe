@@ -61,7 +61,7 @@ class HistoryStore(context: Context) {
 
     /**
      * 记录一次上传结果并持久化
-     * @param trigger 触发方式：manual / schedule
+     * @param trigger 触发方式：manual / schedule_bg / schedule_lock（兼容旧值 schedule）
      * @param success 是否成功
      * @param httpCode HTTP 状态码
      * @param durationMs 耗时毫秒

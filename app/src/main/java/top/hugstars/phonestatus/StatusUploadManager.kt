@@ -26,7 +26,7 @@ data class UploadOutcome(
 class StatusUploadManager(private val context: Context) {
     /**
      * 执行一次采集并上传
-     * @param trigger 触发来源：manual / schedule
+     * @param trigger 触发来源：manual / schedule_bg / schedule_lock（兼容旧值 schedule）
      * @returns 上传结果
      */
     suspend fun runUpload(trigger: String): UploadOutcome {
@@ -75,7 +75,7 @@ class StatusUploadManager(private val context: Context) {
         }
 
         var http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
-        if (!http.success && http.isTimeout && trigger == "schedule") {
+        if (!http.success && http.isTimeout && trigger.startsWith("schedule")) {
             // 锁屏 / Doze 下首次网络连接可能较慢，定时上传超时后短暂等待重试一次
             delay(1500L)
             http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)

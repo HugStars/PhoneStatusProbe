@@ -1,8 +1,8 @@
 package top.hugstars.phonestatus.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,31 +12,37 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +50,26 @@ import androidx.compose.ui.unit.sp
 import top.hugstars.phonestatus.data.HistoryState
 import top.hugstars.phonestatus.data.UploadLog
 import java.util.Locale
+
+/** 日志列表筛选条件 */
+private enum class LogFilter(val label: String) {
+    ALL("全部"),
+    SUCCESS("成功"),
+    FAILURE("失败")
+}
+
+/**
+ * 将日志触发类型转换为显示文案
+ * @param trigger 触发方式
+ * @returns 中文文案
+ */
+private fun logTriggerLabel(trigger: String): String = when (trigger) {
+    "manual" -> "手动上传"
+    "schedule_bg" -> "后台采集"
+    "schedule_lock" -> "锁屏采集"
+    "schedule" -> "定时采集"
+    else -> trigger.ifBlank { "上传记录" }
+}
 
 /**
  * 日志页：统计概览与每次上传详情
@@ -53,8 +79,14 @@ fun LogsScreen(
     history: HistoryState,
     onClearLogs: () -> Unit
 ) {
-    var expandedId by remember { mutableLongStateOf(-1L) }
     var confirmClear by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(LogFilter.ALL) }
+    var selectedLog by remember { mutableStateOf<UploadLog?>(null) }
+    val filteredLogs = when (filter) {
+        LogFilter.ALL -> history.logs
+        LogFilter.SUCCESS -> history.logs.filter { it.success }
+        LogFilter.FAILURE -> history.logs.filter { !it.success }
+    }
     WashPageScaffold(
         title = "上传日志",
         actions = {
@@ -79,19 +111,35 @@ fun LogsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { StatsCard(history = history) }
+            item {
+                StatsCard(
+                    history = history,
+                    filter = filter,
+                    onFilterChange = { filter = it }
+                )
+            }
             if (history.logs.isEmpty()) {
                 item { LogsEmptyCard() }
             } else {
                 item {
-                    SectionHeader(title = "历史记录")
-                }
-                items(history.logs, key = { it.id }) { log ->
-                    LogCard(
-                        log = log,
-                        expanded = expandedId == log.id,
-                        onToggle = { expandedId = if (expandedId == log.id) -1L else log.id }
+                    SectionHeader(
+                        title = "历史记录",
+                        subtitle = if (filter == LogFilter.ALL) {
+                            null
+                        } else {
+                            "已筛选：${filter.label} · ${filteredLogs.size} 条"
+                        }
                     )
+                }
+                if (filteredLogs.isEmpty()) {
+                    item { LogsFilterEmptyCard(filter.label) }
+                } else {
+                    items(filteredLogs, key = { it.id }) { log ->
+                        LogCard(
+                            log = log,
+                            onClick = { selectedLog = log }
+                        )
+                    }
                 }
             }
         }
@@ -105,15 +153,25 @@ fun LogsScreen(
             confirmVariant = WashButtonVariant.DANGER,
             onConfirm = {
                 confirmClear = false
+                filter = LogFilter.ALL
+                selectedLog = null
                 onClearLogs()
             },
             onDismiss = { confirmClear = false }
         )
     }
+
+    selectedLog?.let { log ->
+        LogDetailSheet(log = log, onDismiss = { selectedLog = null })
+    }
 }
 
 @Composable
-private fun StatsCard(history: HistoryState) {
+private fun StatsCard(
+    history: HistoryState,
+    filter: LogFilter,
+    onFilterChange: (LogFilter) -> Unit
+) {
     val colors = LocalAppColors.current
     val stats = history.stats
     WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
@@ -125,21 +183,27 @@ private fun StatsCard(history: HistoryState) {
                 value = stats.attempts.toString(),
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
-                compact = true
+                compact = true,
+                selected = filter == LogFilter.ALL,
+                onClick = { onFilterChange(LogFilter.ALL) }
             )
             WashStat(
                 label = "成功",
                 value = stats.success.toString(),
                 color = colors.successText,
                 modifier = Modifier.weight(1f),
-                compact = true
+                compact = true,
+                selected = filter == LogFilter.SUCCESS,
+                onClick = { onFilterChange(LogFilter.SUCCESS) }
             )
             WashStat(
                 label = "失败",
                 value = stats.failure.toString(),
                 color = colors.dangerText,
                 modifier = Modifier.weight(1f),
-                compact = true
+                compact = true,
+                selected = filter == LogFilter.FAILURE,
+                onClick = { onFilterChange(LogFilter.FAILURE) }
             )
             WashStat(
                 label = "成功率",
@@ -212,12 +276,30 @@ private fun LogsEmptyCard() {
 }
 
 @Composable
-private fun LogCard(log: UploadLog, expanded: Boolean, onToggle: () -> Unit) {
+private fun LogsFilterEmptyCard(filterLabel: String) {
+    val colors = LocalAppColors.current
+    WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+        Text(
+            text = "没有${filterLabel}记录",
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+    }
+}
+
+/**
+ * 日志条目
+ * @param log 上传日志
+ * @param onClick 点击查看详情
+ */
+@Composable
+private fun LogCard(log: UploadLog, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     val accent = if (log.success) colors.successText else colors.dangerText
     WashCard(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onToggle,
+        onClick = onClick,
         contentPadding = PaddingValues(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,7 +325,7 @@ private fun LogCard(log: UploadLog, expanded: Boolean, onToggle: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (log.trigger == "manual") "手动上传" else "定时采集",
+                        text = logTriggerLabel(log.trigger),
                         color = colors.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -273,31 +355,126 @@ private fun LogCard(log: UploadLog, expanded: Boolean, onToggle: () -> Unit) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "收起详情" else "展开详情",
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = "查看详情",
                     tint = colors.textFaint,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = log.message,
-            color = if (log.success) colors.textSecondary else colors.dangerText,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            maxLines = if (expanded) 6 else 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(top = 12.dp)) {
-                WashDivider()
-                Spacer(Modifier.height(10.dp))
-                KeyValueRow("上传地址", log.endpoint.ifBlank { "--" })
+        if (!log.success && log.message.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = log.message,
+                color = colors.dangerText,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * 从底部滑出的上传详情弹框
+ * @param log 上传日志
+ * @param onDismiss 关闭回调
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogDetailSheet(log: UploadLog, onDismiss: () -> Unit) {
+    val colors = LocalAppColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.6f)
+        .coerceAtMost(720.dp)
+    val accent = if (log.success) colors.successText else colors.dangerText
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.dialog,
+        contentColor = colors.textPrimary,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.lineStrong)
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(sheetHeight)
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "上传详情",
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                WashIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = "关闭",
+                    onClick = onDismiss,
+                    bordered = false,
+                    size = 32.dp,
+                    tint = colors.textSecondary
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = logTriggerLabel(log.trigger),
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    StatusPill(
+                        text = if (log.success) "成功" else "失败",
+                        color = accent,
+                        showDot = false
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
+                val code = log.httpCode?.let { "HTTP $it" } ?: "HTTP --"
+                Text(
+                    text = "${formatTime(log.timestamp)} · $code · ${log.durationMs}ms",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                if (!log.success && log.message.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = log.message,
+                        color = colors.dangerText,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
                 LabeledBlock(title = "请求 JSON", text = log.payload.ifBlank { "--" })
                 if (log.response.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     LabeledBlock(title = "响应内容", text = log.response)
                 }
             }
@@ -325,7 +502,10 @@ private fun LabeledBlock(title: String, text: String) {
                 .border(1.dp, colors.line, shape)
                 .padding(10.dp)
         ) {
-            MonoText(text = text.take(3000))
+            MonoText(
+                text = text.take(3000),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            )
         }
     }
 }

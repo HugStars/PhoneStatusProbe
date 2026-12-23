@@ -74,11 +74,8 @@ fun RuntimeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { SectionHeader(title = "资源占用") }
             item { ResourceCard(runtime, onReleaseMemory) }
-            item { SectionHeader(title = "唤醒信息") }
             item { WakeupSummaryCard(wakeup = wakeup, nextAlarmAt = nextAlarmAt) }
-            item { SectionHeader(title = "唤醒记录") }
             item { WakeupRecordsCard(wakeup.records) }
         }
     }
@@ -214,13 +211,15 @@ private fun WakeupRecordsCard(records: List<WakeupRecord>) {
     val colors = LocalAppColors.current
     WashCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
     ) {
+        WashCardHeader(title = "唤醒记录")
+        Spacer(Modifier.height(10.dp))
         if (records.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 24.dp),
+                    .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -239,6 +238,7 @@ private fun WakeupRecordsCard(records: List<WakeupRecord>) {
                 )
             }
         } else {
+            WashDivider()
             records.forEachIndexed { index, record ->
                 WakeupRecordRow(record)
                 if (index != records.lastIndex) {
