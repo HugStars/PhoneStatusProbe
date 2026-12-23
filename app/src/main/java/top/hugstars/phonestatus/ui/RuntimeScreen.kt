@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import top.hugstars.phonestatus.data.RuntimeSnapshot
 import top.hugstars.phonestatus.data.WakeupRecord
 import top.hugstars.phonestatus.data.WakeupState
@@ -41,10 +44,15 @@ import top.hugstars.phonestatus.data.formatProcessUptime
 
 /**
  * 运行信息页：内存 / 存储资源占用与后台唤醒记录
+ * @param runtimeFlow 运行时资源快照流（仅资源卡片订阅，避免轮询触发整页重组）
+ * @param wakeup 唤醒统计与记录
+ * @param nextAlarmAt 下次定时唤醒时间
+ * @param onRefresh 刷新运行信息（进入页面时自动执行一次，之后由按钮手动刷新）
+ * @param onReleaseMemory 触发内存回收
  */
 @Composable
 fun RuntimeScreen(
-    runtime: RuntimeSnapshot,
+    runtimeFlow: StateFlow<RuntimeSnapshot>,
     wakeup: WakeupState,
     nextAlarmAt: Long,
     onRefresh: () -> Unit,
@@ -52,10 +60,6 @@ fun RuntimeScreen(
 ) {
     LaunchedEffect(Unit) {
         onRefresh()
-        while (true) {
-            delay(2500L)
-            onRefresh()
-        }
     }
     WashPageScaffold(
         title = "运行信息",
@@ -74,12 +78,28 @@ fun RuntimeScreen(
                 end = 14.dp,
                 top = topPadding,
                 bottom = 132.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            )
         ) {
-            item { ResourceCard(runtime, onReleaseMemory) }
+            item {
+                val runtime by runtimeFlow.collectAsStateWithLifecycle()
+                ResourceCard(runtime, onReleaseMemory)
+            }
+            item { Spacer(Modifier.height(14.dp)) }
             item { WakeupSummaryCard(wakeup = wakeup, nextAlarmAt = nextAlarmAt) }
-            item { WakeupRecordsCard(wakeup.records) }
+            item { Spacer(Modifier.height(14.dp)) }
+            item { WakeupRecordsHeader() }
+            val sortedRecords = wakeup.records.sortedByDescending { it.timestamp }
+            if (sortedRecords.isEmpty()) {
+                item { WakeupRecordsEmpty() }
+            } else {
+                itemsIndexed(sortedRecords, key = { _, record -> record.id }) { index, record ->
+                    WakeupRecordRow(
+                        record = record,
+                        isFirst = index == 0,
+                        isLast = index == sortedRecords.lastIndex
+                    )
+                }
+            }
         }
     }
 }
@@ -202,46 +222,42 @@ private fun WakeupSummaryCard(wakeup: WakeupState, nextAlarmAt: Long) {
 }
 
 @Composable
-private fun WakeupRecordsCard(records: List<WakeupRecord>) {
+private fun WakeupRecordsHeader() {
     val colors = LocalAppColors.current
-    val sortedRecords = records.sortedByDescending { it.timestamp }
-    WashCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .timelineCardSegment(isFirst = true, isLast = false, colors = colors)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)
     ) {
         WashCardHeader(title = "唤醒记录")
-        Spacer(Modifier.height(6.dp))
-        if (sortedRecords.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "暂无后台唤醒记录",
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "开启自动采集后记录在这里",
-                    color = colors.textTertiary,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-        } else {
-            sortedRecords.forEachIndexed { index, record ->
-                WakeupRecordRow(
-                    record = record,
-                    isFirst = index == 0,
-                    isLast = index == sortedRecords.lastIndex
-                )
-            }
-        }
+    }
+}
+
+@Composable
+private fun WakeupRecordsEmpty() {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .timelineCardSegment(isFirst = false, isLast = true, colors = colors)
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "暂无后台唤醒记录",
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "开启自动采集后记录在这里",
+            color = colors.textTertiary,
+            fontSize = 11.sp,
+            lineHeight = 17.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -267,7 +283,9 @@ private fun WakeupRecordRow(record: WakeupRecord, isFirst: Boolean, isLast: Bool
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min),
+            .timelineCardSegment(isFirst = false, isLast = isLast, colors = colors)
+            .height(IntrinsicSize.Min)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.Top
     ) {
         TimelineTime(

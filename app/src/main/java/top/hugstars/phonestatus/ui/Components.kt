@@ -70,8 +70,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
@@ -1196,6 +1198,52 @@ fun TimelineTime(timestamp: Long, modifier: Modifier = Modifier) {
             style = TextStyle(fontFeatureSettings = "tnum")
         )
     }
+}
+
+/**
+ * 拼接式时间线卡片的单个分段：首段上圆角、末段下圆角，中间段保持直边
+ * @param isFirst 是否卡片首段
+ * @param isLast 是否卡片末段
+ * @param colors 当前主题配色
+ * @returns 带裁剪、表面底色与卡片描边的修饰符
+ */
+internal fun Modifier.timelineCardSegment(
+    isFirst: Boolean,
+    isLast: Boolean,
+    colors: AppColors
+): Modifier {
+    val shape = when {
+        isFirst && isLast -> RoundedCornerShape(24.dp)
+        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        isLast -> RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+        else -> RectangleShape
+    }
+    return this
+        .clip(shape)
+        .drawBehind {
+            val corner = 24.dp.toPx()
+            val topExt = if (isFirst) 0f else corner
+            val bottomExt = if (isLast) 0f else corner
+            clipRect(0f, 0f, size.width, size.height) {
+                drawRoundRect(
+                    color = colors.surface,
+                    topLeft = Offset(0f, -topExt),
+                    size = Size(size.width, size.height + topExt + bottomExt),
+                    cornerRadius = CornerRadius(corner, corner)
+                )
+                val stroke = 1.dp.toPx()
+                drawRoundRect(
+                    color = colors.border,
+                    topLeft = Offset(stroke / 2f, -topExt + stroke / 2f),
+                    size = Size(
+                        size.width - stroke,
+                        size.height + topExt + bottomExt - stroke
+                    ),
+                    cornerRadius = CornerRadius(corner - stroke / 2f, corner - stroke / 2f),
+                    style = Stroke(stroke)
+                )
+            }
+        }
 }
 
 /**

@@ -98,7 +98,6 @@ class MainActivity : ComponentActivity() {
             val config by vm.config.collectAsStateWithLifecycle()
             val history by vm.history.collectAsStateWithLifecycle()
             val wakeup by vm.wakeup.collectAsStateWithLifecycle()
-            val runtime by vm.runtime.collectAsStateWithLifecycle()
             val permissions by vm.permissions.collectAsStateWithLifecycle()
             val previews by vm.previews.collectAsStateWithLifecycle()
             val previewIssues by vm.previewIssues.collectAsStateWithLifecycle()
@@ -441,7 +440,7 @@ class MainActivity : ComponentActivity() {
                                                 onClearLogs = vm::clearLogs
                                             )
                                             MainTab.RUNTIME -> RuntimeScreen(
-                                                runtime = runtime,
+                                                runtimeFlow = vm.runtime,
                                                 wakeup = wakeup,
                                                 nextAlarmAt = nextAlarmAt,
                                                 onRefresh = vm::refreshRuntimeInfo,

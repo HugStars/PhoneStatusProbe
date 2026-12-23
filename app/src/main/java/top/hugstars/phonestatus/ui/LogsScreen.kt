@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -133,8 +140,7 @@ fun LogsScreen(
                 end = 14.dp,
                 top = topPadding,
                 bottom = 132.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            )
         ) {
             item {
                 StatsCard(
@@ -143,24 +149,26 @@ fun LogsScreen(
                     onFilterChange = { filter = it }
                 )
             }
+            item { Spacer(Modifier.height(14.dp)) }
             if (history.logs.isEmpty()) {
                 item { LogsEmptyCard() }
             } else {
-                item {
-                    SectionHeader(
-                        title = "历史记录",
-                        subtitle = if (filter == LogFilter.ALL) {
-                            null
-                        } else {
-                            "已筛选：${filter.label} · ${filteredLogs.size} 条"
-                        }
-                    )
+                val filterSubtitle = if (filter == LogFilter.ALL) {
+                    null
+                } else {
+                    "已筛选：${filter.label} · ${filteredLogs.size} 条"
                 }
+                item { TimelineHistoryHeader(subtitle = filterSubtitle) }
                 if (filteredLogs.isEmpty()) {
                     item { LogsFilterEmptyCard(filter.label) }
                 } else {
-                    item {
-                        LogsTimelineCard(logs = filteredLogs, onSelectLog = onSelectLog)
+                    itemsIndexed(filteredLogs, key = { _, log -> log.id }) { index, log ->
+                        TimelineLogRow(
+                            log = log,
+                            isFirst = index == 0,
+                            isLast = index == filteredLogs.lastIndex,
+                            onClick = { onSelectLog(log) }
+                        )
                     }
                 }
             }
@@ -180,6 +188,32 @@ fun LogsScreen(
             },
             onDismiss = { confirmClear = false }
         )
+    }
+}
+
+/**
+ * 历史记录卡片头部，置于时间线卡片内部
+ * @param subtitle 筛选提示，未筛选时为 null
+ */
+@Composable
+private fun TimelineHistoryHeader(subtitle: String?) {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .timelineCardSegment(isFirst = true, isLast = false, colors = colors)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)
+    ) {
+        WashCardHeader(title = "历史记录")
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+        }
     }
 }
 
@@ -253,11 +287,13 @@ private fun StatsCard(
 @Composable
 private fun LogsEmptyCard() {
     val colors = LocalAppColors.current
-    WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+    WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+        WashCardHeader(title = "历史记录")
+        Spacer(Modifier.height(8.dp))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 26.dp),
+                .padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -295,40 +331,23 @@ private fun LogsEmptyCard() {
 @Composable
 private fun LogsFilterEmptyCard(filterLabel: String) {
     val colors = LocalAppColors.current
-    WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .timelineCardSegment(isFirst = false, isLast = true, colors = colors)
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
             text = "没有${filterLabel}记录",
             color = colors.textSecondary,
-            fontSize = 13.sp,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+            fontSize = 13.sp
         )
     }
 }
 
 /**
- * 历史记录时间线卡片：单张卡片内按时间倒序展示条目
- * @param logs 已筛选并按时间倒序排列的日志
- * @param onSelectLog 点击日志查看详情
- */
-@Composable
-private fun LogsTimelineCard(logs: List<UploadLog>, onSelectLog: (UploadLog) -> Unit) {
-    WashCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(0.dp)
-    ) {
-        logs.forEachIndexed { index, log ->
-            TimelineLogRow(
-                log = log,
-                isFirst = index == 0,
-                isLast = index == logs.lastIndex,
-                onClick = { onSelectLog(log) }
-            )
-        }
-    }
-}
-
-/**
- * 按时间线排布的日志条目
+ * 按时间线排布的日志条目，单条独立懒加载；相邻条目拼接成一张卡片
  * @param log 上传日志
  * @param isFirst 是否首条记录
  * @param isLast 是否末条记录
@@ -347,6 +366,7 @@ private fun TimelineLogRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .timelineCardSegment(isFirst = false, isLast = isLast, colors = colors)
             .height(IntrinsicSize.Min)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.Top
