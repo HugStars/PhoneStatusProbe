@@ -1166,29 +1166,100 @@ private fun String.withBreakAll(): String {
 }
 
 /**
- * 时间线左侧时间列：日期在上、时间在下，优先展示发生时间
+ * 时间线左侧时间列：日期在上、时间在下，右对齐并优先展示发生时间
  * @param timestamp 毫秒时间戳
  * @param modifier 外层修饰
  */
 @Composable
 fun TimelineTime(timestamp: Long, modifier: Modifier = Modifier) {
     val colors = LocalAppColors.current
-    Column(modifier = modifier.width(60.dp)) {
+    val fullTime = formatTime(timestamp)
+    Column(
+        modifier = modifier.width(56.dp),
+        horizontalAlignment = Alignment.End
+    ) {
         Text(
-            text = formatTime(timestamp).substringBefore(' '),
+            text = fullTime.substringBefore(' '),
             color = colors.textTertiary,
             fontSize = 10.sp,
             lineHeight = 14.sp,
-            maxLines = 1
+            maxLines = 1,
+            style = TextStyle(fontFeatureSettings = "tnum")
         )
         Text(
             text = formatTime(timestamp, withDate = false),
             color = colors.textPrimary,
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
             lineHeight = 18.sp,
-            maxLines = 1
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            style = TextStyle(fontFeatureSettings = "tnum")
         )
+    }
+}
+
+/**
+ * 时间线中轴：根据首尾位置绘制连接线，并在顶部放置结果图标节点
+ * @param isFirst 是否首条记录（不绘制上方连线）
+ * @param isLast 是否末条记录（不绘制下方连线）
+ * @param icon 节点图标
+ * @param tint 节点语义色
+ * @param modifier 外层修饰，通常需 fillMaxHeight
+ */
+@Composable
+fun TimelineAxis(
+    isFirst: Boolean,
+    isLast: Boolean,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAppColors.current
+    val nodeSize = 26.dp
+    val nodeTop = 9.dp
+    Box(
+        modifier = modifier
+            .width(28.dp)
+            .fillMaxHeight()
+            .drawBehind {
+                val centerX = size.width / 2f
+                val centerY = nodeTop.toPx() + nodeSize.toPx() / 2f
+                val radius = nodeSize.toPx() / 2f
+                val strokeWidth = 1.5.dp.toPx()
+                if (!isFirst) {
+                    drawLine(
+                        color = colors.lineStrong,
+                        start = Offset(centerX, 0f),
+                        end = Offset(centerX, centerY - radius),
+                        strokeWidth = strokeWidth
+                    )
+                }
+                if (!isLast) {
+                    drawLine(
+                        color = colors.lineStrong,
+                        start = Offset(centerX, centerY + radius),
+                        end = Offset(centerX, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = nodeTop)
+                .size(nodeSize)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(15.dp)
+            )
+        }
     }
 }
 

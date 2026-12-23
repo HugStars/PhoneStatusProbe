@@ -1,6 +1,5 @@
 package top.hugstars.phonestatus.data
 
-import android.app.ActivityManager
 import android.content.Context
 import android.os.Debug
 import android.os.Process
@@ -14,8 +13,6 @@ import java.util.Locale
  * @property javaHeapKb Java 堆 PSS（KB）
  * @property nativeHeapKb Native 堆 PSS（KB）
  * @property dataBytes 应用数据目录占用字节数（不含缓存）
- * @property systemAvailBytes 设备可用内存字节数
- * @property systemTotalBytes 设备总内存字节数
  * @property processUptimeMs 当前进程已运行时长（毫秒）
  * @property javaHeapUsedBytes Java 堆已用字节数
  * @property javaHeapMaxBytes Java 堆最大可分配字节数
@@ -26,8 +23,6 @@ data class RuntimeSnapshot(
     val javaHeapKb: Int = 0,
     val nativeHeapKb: Int = 0,
     val dataBytes: Long = 0L,
-    val systemAvailBytes: Long = 0L,
-    val systemTotalBytes: Long = 0L,
     val processUptimeMs: Long = 0L,
     val javaHeapUsedBytes: Long = 0L,
     val javaHeapMaxBytes: Long = 0L,
@@ -47,10 +42,6 @@ object RuntimeInfoSampler {
         val app = context.applicationContext
         val memoryInfo = Debug.MemoryInfo()
         runCatching { Debug.getMemoryInfo(memoryInfo) }
-        val systemInfo = ActivityManager.MemoryInfo()
-        runCatching {
-            app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(systemInfo)
-        }
         val startedAt = runCatching { Process.getStartElapsedRealtime() }.getOrDefault(0L)
         val uptime = if (startedAt > 0L) {
             (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
@@ -65,8 +56,6 @@ object RuntimeInfoSampler {
             javaHeapKb = memoryInfo.dalvikPss,
             nativeHeapKb = memoryInfo.nativePss,
             dataBytes = appDataSize(app),
-            systemAvailBytes = systemInfo.availMem,
-            systemTotalBytes = systemInfo.totalMem,
             processUptimeMs = uptime,
             javaHeapUsedBytes = javaUsed,
             javaHeapMaxBytes = javaMax,

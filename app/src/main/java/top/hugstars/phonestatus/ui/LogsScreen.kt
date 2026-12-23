@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -158,11 +159,8 @@ fun LogsScreen(
                 if (filteredLogs.isEmpty()) {
                     item { LogsFilterEmptyCard(filter.label) }
                 } else {
-                    items(filteredLogs, key = { it.id }) { log ->
-                        LogCard(
-                            log = log,
-                            onClick = { onSelectLog(log) }
-                        )
+                    item {
+                        LogsTimelineCard(logs = filteredLogs, onSelectLog = onSelectLog)
                     }
                 }
             }
@@ -308,84 +306,105 @@ private fun LogsFilterEmptyCard(filterLabel: String) {
 }
 
 /**
- * 日志条目
+ * 历史记录时间线卡片：单张卡片内按时间倒序展示条目
+ * @param logs 已筛选并按时间倒序排列的日志
+ * @param onSelectLog 点击日志查看详情
+ */
+@Composable
+private fun LogsTimelineCard(logs: List<UploadLog>, onSelectLog: (UploadLog) -> Unit) {
+    WashCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        logs.forEachIndexed { index, log ->
+            TimelineLogRow(
+                log = log,
+                isFirst = index == 0,
+                isLast = index == logs.lastIndex,
+                onClick = { onSelectLog(log) }
+            )
+        }
+    }
+}
+
+/**
+ * 按时间线排布的日志条目
  * @param log 上传日志
+ * @param isFirst 是否首条记录
+ * @param isLast 是否末条记录
  * @param onClick 点击查看详情
  */
 @Composable
-private fun LogCard(log: UploadLog, onClick: () -> Unit) {
+private fun TimelineLogRow(
+    log: UploadLog,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit
+) {
     val colors = LocalAppColors.current
     val accent = if (log.success) colors.successText else colors.dangerText
-    WashCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        contentPadding = PaddingValues(16.dp)
+    val icon = if (log.success) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.Top
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TimelineTime(timestamp = log.timestamp)
-            Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (log.success) {
-                        Icons.Outlined.CheckCircle
-                    } else {
-                        Icons.Outlined.ErrorOutline
-                    },
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = logTriggerLabel(log.trigger),
-                        color = colors.textPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    StatusPill(
-                        text = if (log.success) "成功" else "失败",
-                        color = accent,
-                        showDot = false
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                val code = log.httpCode?.let { "HTTP $it" } ?: "无响应"
+        TimelineTime(
+            timestamp = log.timestamp,
+            modifier = Modifier.padding(start = 16.dp, top = 9.dp, bottom = 12.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        TimelineAxis(
+            isFirst = isFirst,
+            isLast = isLast,
+            icon = icon,
+            tint = accent
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = 11.dp, end = 16.dp, bottom = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$code · ${log.durationMs}ms",
-                    color = colors.textTertiary,
-                    fontSize = 11.sp,
-                    maxLines = 1
+                    text = logTriggerLabel(log.trigger),
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(6.dp))
+                StatusPill(
+                    text = if (log.success) "成功" else "失败",
+                    color = accent,
+                    showDot = false
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = "查看详情",
-                tint = colors.textFaint,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        if (!log.success && log.message.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(3.dp))
+            val code = log.httpCode?.let { "HTTP $it" } ?: "无响应"
             Text(
-                text = log.message,
-                color = colors.dangerText,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(lineBreak = LineBreak.Simple)
+                text = "$code · ${log.durationMs}ms",
+                color = colors.textTertiary,
+                fontSize = 11.sp,
+                maxLines = 1
             )
+            if (!log.success && log.message.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = log.message,
+                    color = colors.dangerText,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(lineBreak = LineBreak.Simple)
+                )
+            }
         }
     }
 }

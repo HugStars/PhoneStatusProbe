@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -146,14 +146,6 @@ private fun ResourceCard(runtime: RuntimeSnapshot, onReleaseMemory: () -> Unit) 
                 "${formatByteCount(runtime.javaHeapUsedBytes)} / ${formatByteCount(runtime.javaHeapMaxBytes)}"
             )
         }
-        KeyValueRow(
-            "设备内存",
-            if (runtime.systemTotalBytes > 0L) {
-                "可用 ${formatByteCount(runtime.systemAvailBytes)} / 共 ${formatByteCount(runtime.systemTotalBytes)}"
-            } else {
-                "--"
-            }
-        )
         KeyValueRow("采样时间", formatTime(runtime.sampledAt))
     }
 }
@@ -218,7 +210,7 @@ private fun WakeupRecordsCard(records: List<WakeupRecord>) {
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
     ) {
         WashCardHeader(title = "唤醒记录")
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         if (sortedRecords.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -242,19 +234,25 @@ private fun WakeupRecordsCard(records: List<WakeupRecord>) {
                 )
             }
         } else {
-            WashDivider()
             sortedRecords.forEachIndexed { index, record ->
-                WakeupRecordRow(record)
-                if (index != sortedRecords.lastIndex) {
-                    WashDivider()
-                }
+                WakeupRecordRow(
+                    record = record,
+                    isFirst = index == 0,
+                    isLast = index == sortedRecords.lastIndex
+                )
             }
         }
     }
 }
 
+/**
+ * 按时间线排布的唤醒记录行
+ * @param record 唤醒记录
+ * @param isFirst 是否首条记录
+ * @param isLast 是否末条记录
+ */
 @Composable
-private fun WakeupRecordRow(record: WakeupRecord) {
+private fun WakeupRecordRow(record: WakeupRecord, isFirst: Boolean, isLast: Boolean) {
     val colors = LocalAppColors.current
     val tone = when (record.success) {
         true -> colors.successText
@@ -269,33 +267,33 @@ private fun WakeupRecordRow(record: WakeupRecord) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top
     ) {
-        TimelineTime(timestamp = record.timestamp)
+        TimelineTime(
+            timestamp = record.timestamp,
+            modifier = Modifier.padding(top = 9.dp, bottom = 12.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        TimelineAxis(
+            isFirst = isFirst,
+            isLast = isLast,
+            icon = icon,
+            tint = tone
+        )
         Spacer(Modifier.width(10.dp))
-        Box(
+        Column(
             modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(tone.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
+                .weight(1f)
+                .padding(top = 11.dp, bottom = 12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tone,
-                modifier = Modifier.size(17.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = wakeupTypeLabel(record.type),
                     color = colors.textPrimary,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
                 Spacer(Modifier.width(6.dp))
                 StatusPill(
