@@ -10,6 +10,7 @@ import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.formatByteCount
 import top.hugstars.phonestatus.data.formatProcessUptime
 import top.hugstars.phonestatus.net.StatusUploader
+import top.hugstars.phonestatus.net.UpdateChecker
 
 /**
  * 纯逻辑单元测试
@@ -38,6 +39,17 @@ class PureLogicTest {
         assertTrue(config.endpointUrl == "https://example.com/api")
         assertTrue(config.source == "phone")
         assertFalse(config.isRunning)
+    }
+
+    @Test
+    fun versionComparisonWorks() {
+        assertEquals(0, UpdateChecker.compareVersions("1.0.0", "1.0.0"))
+        assertEquals(0, UpdateChecker.compareVersions("v1.0.0-debug", "1.0.0"))
+        assertTrue(UpdateChecker.compareVersions("1.2.0", "1.1.9") > 0)
+        assertTrue(UpdateChecker.compareVersions("1.0.0", "1.0.1") < 0)
+        assertTrue(UpdateChecker.compareVersions("1.10.0", "1.9.9") > 0)
+        assertEquals("1.2.3", UpdateChecker.normalizeVersion("v1.2.3-beta+1"))
+        assertEquals("", UpdateChecker.normalizeVersion("abc"))
     }
 
     @Test

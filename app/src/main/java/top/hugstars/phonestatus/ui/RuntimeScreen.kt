@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -209,13 +212,14 @@ private fun WakeupSummaryCard(wakeup: WakeupState, nextAlarmAt: Long) {
 @Composable
 private fun WakeupRecordsCard(records: List<WakeupRecord>) {
     val colors = LocalAppColors.current
+    val sortedRecords = records.sortedByDescending { it.timestamp }
     WashCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
     ) {
         WashCardHeader(title = "唤醒记录")
         Spacer(Modifier.height(10.dp))
-        if (records.isEmpty()) {
+        if (sortedRecords.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -239,9 +243,9 @@ private fun WakeupRecordsCard(records: List<WakeupRecord>) {
             }
         } else {
             WashDivider()
-            records.forEachIndexed { index, record ->
+            sortedRecords.forEachIndexed { index, record ->
                 WakeupRecordRow(record)
-                if (index != records.lastIndex) {
+                if (index != sortedRecords.lastIndex) {
                     WashDivider()
                 }
             }
@@ -257,19 +261,34 @@ private fun WakeupRecordRow(record: WakeupRecord) {
         false -> colors.dangerText
         null -> colors.accentText
     }
+    val icon = if (record.success == false) {
+        Icons.Outlined.ErrorOutline
+    } else {
+        Icons.Outlined.CheckCircle
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        TimelineTime(timestamp = record.timestamp)
+        Spacer(Modifier.width(10.dp))
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(30.dp)
                 .clip(CircleShape)
-                .background(tone)
-        )
-        Spacer(Modifier.width(9.dp))
+                .background(tone.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tone,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -279,13 +298,13 @@ private fun WakeupRecordRow(record: WakeupRecord) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    text = formatTime(record.timestamp),
-                    color = colors.textTertiary,
-                    fontSize = 11.sp
+                StatusPill(
+                    text = wakeupStatusLabel(record.success),
+                    color = tone,
+                    showDot = false
                 )
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = record.message.ifBlank { "--" },
                 color = colors.textSecondary,
@@ -295,13 +314,6 @@ private fun WakeupRecordRow(record: WakeupRecord) {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = wakeupStatusLabel(record.success),
-            color = tone,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 

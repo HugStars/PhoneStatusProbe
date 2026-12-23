@@ -49,9 +49,12 @@ import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.collect.Permissions
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ThemeMode
+import top.hugstars.phonestatus.data.UploadLog
 import top.hugstars.phonestatus.ui.BottomNav
 import top.hugstars.phonestatus.ui.DashboardScreen
+import top.hugstars.phonestatus.ui.LicenseScreen
 import top.hugstars.phonestatus.ui.LocalWashBackdrop
+import top.hugstars.phonestatus.ui.LogDetailOverlay
 import top.hugstars.phonestatus.ui.LogsScreen
 import top.hugstars.phonestatus.ui.MainTab
 import top.hugstars.phonestatus.ui.PhoneStatusTheme
@@ -102,7 +105,10 @@ class MainActivity : ComponentActivity() {
             val refreshing by vm.refreshing.collectAsStateWithLifecycle()
             val busy by vm.busy.collectAsStateWithLifecycle()
             val nextAlarmAt by vm.nextAlarmAt.collectAsStateWithLifecycle()
+            val updateState by vm.updateState.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
+            var showLicense by rememberSaveable { mutableStateOf(false) }
+            var selectedLog by remember { mutableStateOf<UploadLog?>(null) }
             val washBackdrop = remember { WashBackdropState() }
             val context = LocalContext.current
             val darkTheme = when (config.themeMode) {
@@ -153,6 +159,17 @@ class MainActivity : ComponentActivity() {
                 Unit
             }
 
+            val openExternalUrl: (String) -> Unit = { rawUrl ->
+                runCatching {
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.onFailure {
+                    Toast.makeText(context, "无法打开浏览器或链接", Toast.LENGTH_SHORT).show()
+                }
+                Unit
+            }
             val openNotificationAccess = {
                 openBrowserSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), null)
                 Unit
@@ -377,76 +394,100 @@ class MainActivity : ComponentActivity() {
             PhoneStatusTheme(darkTheme = darkTheme) {
                 CompositionLocalProvider(LocalWashBackdrop provides washBackdrop) {
                     WashCanvas {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                AnimatedContent(
-                                    targetState = tab,
-                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                                    label = "main_tab"
-                                ) { current ->
-                                    when (current) {
-                                        MainTab.DASHBOARD -> DashboardScreen(
-                                            config = config,
-                                            previews = previews,
-                                            previewIssues = previewIssues,
-                                            permissions = permissions,
-                                            history = history,
-                                            nextAlarmAt = nextAlarmAt,
-                                            busy = busy,
-                                            refreshing = refreshing,
-                                            onAutoToggle = onAutoToggle,
-                                            onItemToggle = onItemToggle,
-                                            onUploadNow = vm::uploadNow,
-                                            onRefresh = {
-                                                vm.refreshSystemState()
-                                                vm.refreshRuntimeInfo()
-                                                vm.refreshPreview()
-                                                vm.showMessage("正在刷新采集预览…")
-                                            },
-                                            onCycleTheme = vm::cycleThemeMode,
-                                            onOpenPermissions = { tab = MainTab.SETTINGS },
-                                            onOpenLogs = { tab = MainTab.LOGS }
-                                        )
-                                        MainTab.LOGS -> LogsScreen(
-                                            history = history,
-                                            onClearLogs = vm::clearLogs
-                                        )
-                                        MainTab.RUNTIME -> RuntimeScreen(
-                                            runtime = runtime,
-                                            wakeup = wakeup,
-                                            nextAlarmAt = nextAlarmAt,
-                                            onRefresh = vm::refreshRuntimeInfo,
-                                            onReleaseMemory = vm::releaseMemory
-                                        )
-                                        MainTab.SETTINGS -> SettingsScreen(
-                                            config = config,
-                                            permissions = permissions,
-                                            onSaveUploadSettings = vm::saveUploadSettings,
-                                            onHideRecentsChange = vm::setHideFromRecents,
-                                            onHideLauncherIconChange = onHideLauncherIconChange,
-                                            onAddQuickTile = onAddQuickTile,
-                                            onLockScreenUploadOnceChange = vm::setLockScreenUploadOnce,
-                                            onThemeModeChange = vm::setThemeMode,
-                                            onRequestLocationPermissions = requestLocation,
-                                            onRequestPhonePermission = requestPhone,
-                                            onRequestBluetoothPermission = requestBluetooth,
-                                            onOpenNotificationAccess = openNotificationAccess,
-                                            onRequestShizuku = requestShizuku,
-                                            onOpenBackgroundLocationSettings = openBackgroundLocation,
-                                            onOpenExactAlarmSettings = openExactAlarm,
-                                            onRequestIgnoreBatteryOptimization = requestIgnoreBattery
-                                        )
+                        if (showLicense) {
+                            LicenseScreen(
+                                onBack = { showLicense = false },
+                                onOpenUrl = openExternalUrl
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    AnimatedContent(
+                                        targetState = tab,
+                                        transitionSpec = {
+                                            fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                        },
+                                        label = "main_tab"
+                                    ) { current ->
+                                        when (current) {
+                                            MainTab.DASHBOARD -> DashboardScreen(
+                                                config = config,
+                                                previews = previews,
+                                                previewIssues = previewIssues,
+                                                permissions = permissions,
+                                                history = history,
+                                                nextAlarmAt = nextAlarmAt,
+                                                busy = busy,
+                                                refreshing = refreshing,
+                                                onAutoToggle = onAutoToggle,
+                                                onItemToggle = onItemToggle,
+                                                onUploadNow = vm::uploadNow,
+                                                onRefresh = {
+                                                    vm.refreshSystemState()
+                                                    vm.refreshRuntimeInfo()
+                                                    vm.refreshPreview()
+                                                    vm.showMessage("正在刷新采集预览…")
+                                                },
+                                                onCycleTheme = vm::cycleThemeMode,
+                                                onOpenPermissions = { tab = MainTab.SETTINGS },
+                                                onOpenLogs = { tab = MainTab.LOGS }
+                                            )
+                                            MainTab.LOGS -> LogsScreen(
+                                                history = history,
+                                                selectedLog = selectedLog,
+                                                onSelectLog = { selectedLog = it },
+                                                onClearLogs = vm::clearLogs
+                                            )
+                                            MainTab.RUNTIME -> RuntimeScreen(
+                                                runtime = runtime,
+                                                wakeup = wakeup,
+                                                nextAlarmAt = nextAlarmAt,
+                                                onRefresh = vm::refreshRuntimeInfo,
+                                                onReleaseMemory = vm::releaseMemory
+                                            )
+                                            MainTab.SETTINGS -> SettingsScreen(
+                                                config = config,
+                                                permissions = permissions,
+                                                updateState = updateState,
+                                                onSaveUploadSettings = vm::saveUploadSettings,
+                                                onCheckUpdate = vm::checkForUpdate,
+                                                onOpenUrl = openExternalUrl,
+                                                onOpenLicense = { showLicense = true },
+                                                onHideRecentsChange = vm::setHideFromRecents,
+                                                onHideLauncherIconChange = onHideLauncherIconChange,
+                                                onAddQuickTile = onAddQuickTile,
+                                                onLockScreenUploadOnceChange =
+                                                    vm::setLockScreenUploadOnce,
+                                                onThemeModeChange = vm::setThemeMode,
+                                                onRequestLocationPermissions = requestLocation,
+                                                onRequestPhonePermission = requestPhone,
+                                                onRequestBluetoothPermission = requestBluetooth,
+                                                onOpenNotificationAccess = openNotificationAccess,
+                                                onRequestShizuku = requestShizuku,
+                                                onOpenBackgroundLocationSettings =
+                                                    openBackgroundLocation,
+                                                onOpenExactAlarmSettings = openExactAlarm,
+                                                onRequestIgnoreBatteryOptimization =
+                                                    requestIgnoreBattery
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                            ) {
-                                BottomNav(selected = tab, onSelect = { tab = it })
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                ) {
+                                    BottomNav(selected = tab, onSelect = { tab = it })
+                                }
+                                selectedLog?.let { log ->
+                                    LogDetailOverlay(
+                                        log = log,
+                                        onDismiss = { selectedLog = null }
+                                    )
+                                }
                             }
                         }
                     }

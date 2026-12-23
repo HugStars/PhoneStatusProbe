@@ -21,11 +21,14 @@ import top.hugstars.phonestatus.collect.StatusCollector
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ConfigStore
 import top.hugstars.phonestatus.config.ThemeMode
+import top.hugstars.phonestatus.config.UpdateConfig
 import top.hugstars.phonestatus.data.HistoryState
 import top.hugstars.phonestatus.data.RuntimeInfoSampler
 import top.hugstars.phonestatus.data.RuntimeSnapshot
 import top.hugstars.phonestatus.data.WakeupState
 import top.hugstars.phonestatus.net.StatusUploader
+import top.hugstars.phonestatus.net.UpdateChecker
+import top.hugstars.phonestatus.net.UpdateState
 import top.hugstars.phonestatus.work.ScheduleManager
 
 /**
@@ -69,10 +72,14 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     private val _nextAlarmAt = MutableStateFlow(0L)
     val nextAlarmAt: StateFlow<Long> = _nextAlarmAt.asStateFlow()
 
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private var previewJob: Job? = null
+    private var updateJob: Job? = null
 
     init {
         AppGraph.init(application)
@@ -220,6 +227,19 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         refreshSystemState()
         _messages.tryEmit("上传设置已保存")
         return null
+    }
+
+    /** 请求预留的更新检测地址并比较版本 */
+    fun checkForUpdate() {
+        updateJob?.cancel()
+        _updateState.value = UpdateState.Checking
+        updateJob = viewModelScope.launch {
+            _updateState.value = UpdateChecker.check(
+                checkUrl = UpdateConfig.UPDATE_CHECK_URL,
+                configuredDownloadUrl = UpdateConfig.UPDATE_DOWNLOAD_URL,
+                currentVersion = BuildConfig.VERSION_NAME
+            )
+        }
     }
 
     /**

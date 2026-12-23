@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Widgets
@@ -44,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,6 +56,7 @@ import top.hugstars.phonestatus.R
 import top.hugstars.phonestatus.collect.PermissionState
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ThemeMode
+import top.hugstars.phonestatus.net.UpdateState
 
 /**
  * 设置页：外观、上传接口、后台行为、权限中心与关于
@@ -64,7 +65,11 @@ import top.hugstars.phonestatus.config.ThemeMode
 fun SettingsScreen(
     config: AppConfig,
     permissions: PermissionState,
+    updateState: UpdateState,
     onSaveUploadSettings: (endpoint: String, interval: String, timeout: String, source: String) -> String?,
+    onCheckUpdate: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenLicense: () -> Unit,
     onHideRecentsChange: (Boolean) -> Unit,
     onHideLauncherIconChange: (Boolean) -> Unit,
     onAddQuickTile: () -> Unit,
@@ -123,7 +128,14 @@ fun SettingsScreen(
                 )
             }
             item { SectionHeader(title = "关于") }
-            item { AboutCard() }
+            item {
+                AboutCard(
+                    updateState = updateState,
+                    onCheckUpdate = onCheckUpdate,
+                    onOpenUrl = onOpenUrl,
+                    onOpenLicense = onOpenLicense
+                )
+            }
         }
     }
 
@@ -559,13 +571,30 @@ private fun PermissionRow(
     }
 }
 
+/**
+ * 关于卡片：作者、开源地址、许可、数据来源与隐私说明
+ * @param updateState 更新检查状态
+ * @param onCheckUpdate 点击检查更新图标按钮
+ * @param onOpenUrl 使用浏览器打开链接
+ * @param onOpenLicense 打开开源许可证页面
+ */
 @Composable
-private fun AboutCard() {
+private fun AboutCard(
+    updateState: UpdateState,
+    onCheckUpdate: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenLicense: () -> Unit
+) {
     val colors = LocalAppColors.current
-    val uriHandler = LocalUriHandler.current
     val repositoryUrl = "https://github.com/HugStars/PhoneStatusProbe"
-    WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val authorUrl = "https://hugstars.top"
+    WashCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 14.dp, top = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -599,24 +628,65 @@ private fun AboutCard() {
                     fontSize = 12.sp
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            WashIconButton(
+                icon = Icons.Outlined.Refresh,
+                contentDescription = "检查更新",
+                onClick = onCheckUpdate,
+                loading = updateState is UpdateState.Checking
+            )
+        }
+        if (updateState !is UpdateState.Idle) {
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.padding(horizontal = 18.dp)) {
+                UpdateStatusBlock(updateState = updateState, onOpenUrl = onOpenUrl)
+            }
         }
         Spacer(Modifier.height(14.dp))
-        WashDivider()
+        WashDivider(Modifier.padding(horizontal = 18.dp))
         Spacer(Modifier.height(10.dp))
+        KeyValueRow(
+            label = "作者",
+            value = "HugStars",
+            valueColor = colors.accentText,
+            onClick = { onOpenUrl(authorUrl) },
+            horizontalPadding = 18.dp
+        )
         KeyValueRow(
             label = "开源地址",
             value = repositoryUrl,
             valueColor = colors.accentText,
-            onClick = {
-                runCatching { uriHandler.openUri(repositoryUrl) }
-            }
+            onClick = { onOpenUrl(repositoryUrl) },
+            breakAll = true,
+            horizontalPadding = 18.dp
         )
-        KeyValueRow("开源协议", "MITNC-1.0（MIT + NO CLAUDE License）")
-        KeyValueRow("数据来源", "手机系统 API、本机小米运动健康 Provider（Shizuku）")
+        KeyValueRow(
+            "开源协议",
+            "MITNC-1.0（MIT + NO CLAUDE License）",
+            horizontalPadding = 18.dp
+        )
+        KeyValueRow(
+            label = "开源许可证",
+            value = "查看 MITNC-1.0 与第三方组件许可",
+            valueColor = colors.accentText,
+            onClick = onOpenLicense,
+            horizontalPadding = 18.dp
+        )
+        KeyValueRow(
+            "数据来源",
+            "手机系统 API、本机小米运动健康 Provider（Shizuku）",
+            horizontalPadding = 18.dp
+        )
         KeyValueRow(
             "采集项",
-            "手机电量、网络状态、位置信息、音量与勿扰、耳机状态、媒体播放、手表电量、心率（仅开启项）"
+            "手机电量、网络状态、位置信息、音量与勿扰、耳机状态、媒体播放、手表电量、心率（仅开启项）",
+            horizontalPadding = 18.dp
         )
-        KeyValueRow("隐私说明", "关闭项不采集、不上传；数据仅发送到你配置的上传地址")
+        KeyValueRow(
+            "隐私说明",
+            "关闭项不采集、不上传；数据仅发送到你配置的上传地址",
+            horizontalPadding = 18.dp
+        )
+        Spacer(Modifier.height(12.dp))
     }
 }

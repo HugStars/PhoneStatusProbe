@@ -1,8 +1,20 @@
 package top.hugstars.phonestatus.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,24 +41,32 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import top.hugstars.phonestatus.data.HistoryState
 import top.hugstars.phonestatus.data.UploadLog
 import java.util.Locale
@@ -71,22 +91,26 @@ private fun logTriggerLabel(trigger: String): String = when (trigger) {
     else -> trigger.ifBlank { "上传记录" }
 }
 
+/** 日志详情遮罩颜色，与 Material 底部弹框默认遮罩一致 */
+private val SHEET_SCRIM_COLOR = Color.Black.copy(alpha = 0.32f)
+
 /**
  * 日志页：统计概览与每次上传详情
  */
 @Composable
 fun LogsScreen(
     history: HistoryState,
+    selectedLog: UploadLog?,
+    onSelectLog: (UploadLog) -> Unit,
     onClearLogs: () -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(LogFilter.ALL) }
-    var selectedLog by remember { mutableStateOf<UploadLog?>(null) }
     val filteredLogs = when (filter) {
         LogFilter.ALL -> history.logs
         LogFilter.SUCCESS -> history.logs.filter { it.success }
         LogFilter.FAILURE -> history.logs.filter { !it.success }
-    }
+    }.sortedByDescending { it.timestamp }
     WashPageScaffold(
         title = "上传日志",
         actions = {
@@ -137,7 +161,7 @@ fun LogsScreen(
                     items(filteredLogs, key = { it.id }) { log ->
                         LogCard(
                             log = log,
-                            onClick = { selectedLog = log }
+                            onClick = { onSelectLog(log) }
                         )
                     }
                 }
@@ -154,15 +178,10 @@ fun LogsScreen(
             onConfirm = {
                 confirmClear = false
                 filter = LogFilter.ALL
-                selectedLog = null
                 onClearLogs()
             },
             onDismiss = { confirmClear = false }
         )
-    }
-
-    selectedLog?.let { log ->
-        LogDetailSheet(log = log, onDismiss = { selectedLog = null })
     }
 }
 
@@ -225,7 +244,7 @@ private fun StatsCard(
             )
         }
         if (stats.lastEndpoint.isNotBlank()) {
-            KeyValueRow("上次地址", stats.lastEndpoint)
+            KeyValueRow("上次地址", stats.lastEndpoint, breakAll = true)
         }
         if (stats.lastError.isNotBlank()) {
             KeyValueRow("上次错误", stats.lastError)
@@ -303,6 +322,8 @@ private fun LogCard(log: UploadLog, onClick: () -> Unit) {
         contentPadding = PaddingValues(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TimelineTime(timestamp = log.timestamp)
+            Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .size(30.dp)
@@ -338,14 +359,6 @@ private fun LogCard(log: UploadLog, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    text = formatTime(log.timestamp),
-                    color = colors.textTertiary,
-                    fontSize = 11.sp
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            Column(horizontalAlignment = Alignment.End) {
                 val code = log.httpCode?.let { "HTTP $it" } ?: "无响应"
                 Text(
                     text = "$code · ${log.durationMs}ms",
@@ -353,14 +366,14 @@ private fun LogCard(log: UploadLog, onClick: () -> Unit) {
                     fontSize = 11.sp,
                     maxLines = 1
                 )
-                Spacer(Modifier.height(2.dp))
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "查看详情",
-                    tint = colors.textFaint,
-                    modifier = Modifier.size(18.dp)
-                )
             }
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = "查看详情",
+                tint = colors.textFaint,
+                modifier = Modifier.size(18.dp)
+            )
         }
         if (!log.success && log.message.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -370,115 +383,217 @@ private fun LogCard(log: UploadLog, onClick: () -> Unit) {
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(lineBreak = LineBreak.Simple)
             )
         }
     }
 }
 
 /**
- * 从底部滑出的上传详情弹框
+ * 上传详情底部弹框：在当前页面内绘制，遮罩覆盖状态栏与底部导航
  * @param log 上传日志
- * @param onDismiss 关闭回调
+ * @param onDismiss 关闭动画结束回调
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LogDetailSheet(log: UploadLog, onDismiss: () -> Unit) {
-    val colors = LocalAppColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.6f)
-        .coerceAtMost(720.dp)
-    val accent = if (log.success) colors.successText else colors.dangerText
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.dialog,
-        contentColor = colors.textPrimary,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = {
+fun LogDetailOverlay(log: UploadLog, onDismiss: () -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    val requestDismiss: () -> Unit = {
+        if (!closing) {
+            closing = true
+            visible = false
+        }
+    }
+    LaunchedEffect(Unit) { visible = true }
+    LaunchedEffect(visible) {
+        if (!visible && closing) {
+            delay(240L)
+            onDismiss()
+        }
+    }
+    BackHandler(onBack = requestDismiss)
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(160))
+        ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.lineStrong)
+                    .fillMaxSize()
+                    .background(SHEET_SCRIM_COLOR)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = requestDismiss
+                    )
             )
         }
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(tween(260)) { it },
+            exit = slideOutVertically(tween(220)) { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            LogDetailPanel(log = log, onDismissRequest = requestDismiss)
+        }
+    }
+}
+
+/**
+ * 底部详情面板：固定标题、可滚动正文、禁用过度滚动回弹
+ * @param log 上传日志
+ * @param onDismissRequest 请求关闭回调
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LogDetailPanel(log: UploadLog, onDismissRequest: () -> Unit) {
+    val colors = LocalAppColors.current
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.6f)
+        .coerceAtMost(720.dp)
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var panelHeightPx by remember { mutableIntStateOf(0) }
+    val accent = if (log.success) colors.successText else colors.dangerText
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(sheetHeight)
+            .graphicsLayer { translationY = dragOffset }
+            .onSizeChanged { panelHeightPx = it.height }
+            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .background(colors.dialog)
     ) {
-        Column(
+        DetailHandle(
+            onDrag = { amount ->
+                dragOffset = (dragOffset + amount).coerceAtLeast(0f)
+            },
+            onDragEnd = {
+                if (dragOffset > panelHeightPx * 0.18f) {
+                    onDismissRequest()
+                } else {
+                    dragOffset = 0f
+                }
+            }
+        )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(sheetHeight)
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "上传详情",
-                    color = colors.textPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                WashIconButton(
-                    icon = Icons.Outlined.Close,
-                    contentDescription = "关闭",
-                    onClick = onDismiss,
-                    bordered = false,
-                    size = 32.dp,
-                    tint = colors.textSecondary
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "上传详情",
+                color = colors.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            WashIconButton(
+                icon = Icons.Outlined.Close,
+                contentDescription = "关闭",
+                onClick = onDismissRequest,
+                bordered = false,
+                size = 32.dp,
+                tint = colors.textSecondary
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = 8.dp)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = logTriggerLabel(log.trigger),
-                        color = colors.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    StatusPill(
-                        text = if (log.success) "成功" else "失败",
-                        color = accent,
-                        showDot = false
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                val code = log.httpCode?.let { "HTTP $it" } ?: "HTTP --"
-                Text(
-                    text = "${formatTime(log.timestamp)} · $code · ${log.durationMs}ms",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
-                )
-                if (!log.success && log.message.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = log.message,
-                        color = colors.dangerText,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                LabeledBlock(title = "请求 JSON", text = log.payload.ifBlank { "--" })
-                if (log.response.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    LabeledBlock(title = "响应内容", text = log.response)
-                }
+                DetailBody(log = log, accent = accent)
             }
         }
+    }
+}
+
+/**
+ * 弹框顶部拖动条，支持下滑关闭
+ * @param onDrag 拖动位移回调（像素）
+ * @param onDragEnd 拖动结束回调
+ */
+@Composable
+private fun DetailHandle(onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
+    val colors = LocalAppColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount)
+                    },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 38.dp, height = 4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.lineStrong)
+        )
+    }
+}
+
+/**
+ * 详情弹框正文
+ * @param log 上传日志
+ * @param accent 成功 / 失败语义色
+ */
+@Composable
+private fun DetailBody(log: UploadLog, accent: Color) {
+    val colors = LocalAppColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = logTriggerLabel(log.trigger),
+            color = colors.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.width(8.dp))
+        StatusPill(
+            text = if (log.success) "成功" else "失败",
+            color = accent,
+            showDot = false
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    val code = log.httpCode?.let { "HTTP $it" } ?: "HTTP --"
+    Text(
+        text = "${formatTime(log.timestamp)} · $code · ${log.durationMs}ms",
+        color = colors.textSecondary,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        style = TextStyle(lineBreak = LineBreak.Simple)
+    )
+    if (!log.success && log.message.isNotBlank()) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = log.message,
+            color = colors.dangerText,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            style = TextStyle(lineBreak = LineBreak.Simple)
+        )
+    }
+    Spacer(Modifier.height(14.dp))
+    LabeledBlock(title = "请求 JSON", text = log.payload.ifBlank { "--" })
+    if (log.response.isNotBlank()) {
+        Spacer(Modifier.height(10.dp))
+        LabeledBlock(title = "响应内容", text = log.response)
     }
 }
 

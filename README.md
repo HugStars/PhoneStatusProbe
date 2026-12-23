@@ -27,11 +27,14 @@
 - **手动上传**：手动触发一次采集并上传
 - **刷新预览**：位于状态页标题栏，重新读取当前本地状态，只更新采集项预览，不上传
 - **锁屏后仅上传一次**：可选开关；息屏后只执行一次定时上传，后续定时触发等待亮屏后恢复，手动上传不受影响，适合夜间睡觉场景
-- **统计与日志**：总次数 / 成功 / 失败统计支持点击筛选历史记录；点击日志从底部弹框查看详情（请求 JSON 与响应内容），触发类型区分手动上传、后台采集、锁屏采集（旧日志保留定时采集）
+- **统计与日志**：总次数 / 成功 / 失败统计支持点击筛选历史记录；点击日志从底部滑出详情弹框（请求 JSON 与响应内容），遮罩覆盖状态栏与底部导航，滚动到底不联动弹框，触发类型区分手动上传、后台采集、锁屏采集（旧日志保留定时采集）；历史记录与唤醒记录按时间倒序时间线展示，时间列优先，使用成功 / 失败圆形图标
+- **版本更新检测**：设置 → 关于 卡片右上角提供刷新图标按钮检查更新，发现新版本可打开系统浏览器下载；检测地址与可选固定下载地址在 `config/UpdateConfig.kt` 中预留（`UPDATE_CHECK_URL` / `UPDATE_DOWNLOAD_URL`，当前为空，待配置），检测接口支持自定义 JSON、`data` 包裹、GitHub Releases API 与纯文本版本号
+- **关于与开源许可**：关于页展示作者（HugStars）、开源地址（长 URL 按 `word-break: break-all` 任意字符换行）、采集项与隐私说明；点击「开源许可证」进入新页面查看 MITNC-1.0、Apache-2.0、MIT 全文与第三方组件列表
 - **运行信息页**：显示当前进程内存 PSS、Java 堆、Native 堆、Java 堆已用 / 上限、数据占用、设备内存、进程运行时长，以及累计 / 今日唤醒次数、下次定时唤醒与最近 30 条唤醒记录（定时唤醒 / 开机恢复 / 更新恢复）；支持手动触发一次内存回收并刷新
 - **权限中心**：按采集项提示并引导开启运行时权限、通知使用权、Shizuku 授权、精确闹钟、后台定位、电池优化
 - **最近任务隐藏开关**
 - **桌面图标隐藏开关**：通过 `LauncherAlias` 启用/禁用桌面图标，带二次确认；隐藏后通过控制中心「手机状态探测」快捷设置磁贴进入（开启隐藏时会引导添加磁贴）
+- **固定竖屏**：Activity 声明 `android:screenOrientation="portrait"`，即使系统未开启方向锁定也不支持横屏
 - **主题切换**：亮色 / 暗色 / 跟随系统三态，可在设置页选择，也可点击首页标题栏图标快速循环切换；配置持久化
 - **WashUI 风格 Compose UI**：参考 [WashUI](https://ui.hugstars.top/) 设计语言——灰白画布、24dp 圆角卡片、黑白高亮胶囊按钮、胶囊开关、胶囊标签、3dp 输入框焦点环、固定毛玻璃标题栏与半透明磨砂底部导航（无阴影、带滑动选中动画）
 - **小体积、低占用**：无 XML 布局、无 PNG 图标、无 GMS、无第三方网络库、R8 + 资源压缩、仅 arm64
@@ -147,6 +150,37 @@
 - `phone` 下各子字段仅在对应采集项开启且采集成功时出现；如果四项手机类采集全部关闭，则不会上传 `phone` 字段。
 - 与 HugStars Worker 的 `/api/status_callback` 配合时，Worker 会将 `phone` 写入 `HS_PhoneStatus`、`watch` 写入 `HS_WatchStatus`、`heart_rate` 写入 `HS_HeartRate`，并保留媒体的 `type` 字段，由 `/api/my_status` 统一返回。
 
+## 版本更新检测
+
+检测接口地址与可选固定下载地址预留在源码 `app/src/main/java/top/hugstars/phonestatus/config/UpdateConfig.kt` 中：
+
+```kotlin
+object UpdateConfig {
+    const val UPDATE_CHECK_URL = ""       // 更新检测接口地址，配置后生效
+    const val UPDATE_DOWNLOAD_URL = ""    // 固定下载地址，留空时使用检测接口返回的地址
+}
+```
+
+- **更新检测地址**：App 以 `GET` 请求该地址（超时 10 秒），读取最新版本号并比较；未配置时点击「检查更新」会提示「更新检测地址尚未配置」。
+- **下载地址（可选）**：填写后优先使用该地址；留空时使用检测接口返回的下载地址。发现新版本后点击「浏览器下载」会通过系统浏览器打开下载地址。
+- 检测入口位于 设置 → 关于 卡片顶部右侧（「手机状态探测」右侧的刷新图标按钮）；检查结果直接显示在关于卡片顶部，不提供地址输入框。
+
+检测接口响应支持以下格式（任选其一）：
+
+```json
+{
+  "version": "1.1.0",
+  "url": "https://example.com/PhoneStatusProbe-v1.1.0.apk",
+  "notes": "更新说明"
+}
+```
+
+- 外层可包一层 `data` / `release` / `latest`，例如 `{"code":0,"data":{"version":"1.1.0","url":"https://...","notes":"..."}}`
+- 兼容 GitHub Releases API：`tag_name` 作为版本号，优先选择 `assets` 中的 `.apk` 文件（`browser_download_url`），否则使用 `html_url`；`body` 作为更新说明
+- 也可直接返回纯文本版本号（如 `1.1.0`），此时下载地址需在设置中单独填写
+- 版本字段兼容 `version` / `version_name` / `latest_version` / `tag_name` / `tag`，下载字段兼容 `download_url` / `download` / `apk_url` / `browser_download_url` / `html_url` / `link` / `url`，说明字段兼容 `notes` / `changelog` / `body` / `description`
+- 版本号按数字段比较，忽略前导 `v` 与 `-beta` 等后缀；仅当远端版本大于当前版本时提示更新
+
 ## 后台运行说明
 
 - 自动采集通过 `AlarmManager` 调度，间隔可设为 1~1440 分钟；默认关闭自动采集，配置好上传地址后手动开启。
@@ -224,6 +258,7 @@ app/src/main/java/top/hugstars/phonestatus/
 ├── LauncherIconManager.kt       # 桌面图标别名启停
 ├── config/
 │   ├── AppConfig.kt             # 采集项枚举、主题模式与配置模型
+│   ├── UpdateConfig.kt          # 预留版本更新检测 / 下载地址
 │   └── ConfigStore.kt           # SharedPreferences 持久化
 ├── collect/
 │   ├── Permissions.kt           # 权限/系统能力检查（含 Shizuku 状态）
@@ -235,7 +270,9 @@ app/src/main/java/top/hugstars/phonestatus/
 │   ├── HistoryStore.kt          # 上传日志与统计持久化
 │   ├── RuntimeInfo.kt           # 内存/存储采样与格式化
 │   └── WakeupStore.kt           # 后台唤醒/恢复记录持久化
-├── net/StatusUploader.kt        # HttpURLConnection JSON POST
+├── net/
+│   ├── StatusUploader.kt        # HttpURLConnection JSON POST
+│   └── UpdateChecker.kt         # 版本更新检测与响应解析
 ├── work/
 │   ├── ScheduleManager.kt       # AlarmManager 调度
 │   ├── LockUploadGate.kt        # 锁屏仅上传一次门控
@@ -245,10 +282,14 @@ app/src/main/java/top/hugstars/phonestatus/
     ├── BackdropBlur.kt          # RenderNode 真实背景模糊毛玻璃
     ├── Components.kt            # 卡片、按钮、输入框、开关、标签、导航、弹窗等
     ├── DashboardScreen.kt       # 首页：运行状态、采集项与最近上传
-    ├── LogsScreen.kt            # 上传统计与日志
+    ├── LogsScreen.kt            # 上传统计、日志与底部详情弹框
     ├── RuntimeScreen.kt         # 运行信息：内存/存储与唤醒记录
-    └── SettingsScreen.kt        # 主题、上传配置、权限中心、关于
+    ├── SettingsScreen.kt        # 主题、上传配置、权限中心、关于
+    ├── UpdateSettings.kt        # 版本更新结果与下载按钮
+    └── LicenseScreen.kt         # 开源许可证全文与第三方组件
 ```
+
+`app/src/main/assets/licenses/` 存放许可证全文（MITNC-1.0、Apache-2.0、MIT）。
 
 `app/src/main/aidl/top/hugstars/phonestatus/IHeartRateUserService.aidl` 为 Shizuku 用户服务的心率读取接口。
 
@@ -258,7 +299,7 @@ app/src/main/java/top/hugstars/phonestatus/
 
 - 向除 Anthropic, PBC 及其关联方 / 代理以外的所有人提供 MIT 式宽松许可
 - 包含对 Anthropic 的训练、抓取、评估等使用的明确排除条款
-- 完整条款见 [`LICENSE`](LICENSE)
+- 完整条款见 [`LICENSE`](LICENSE)，也可在 App 内 `设置 → 关于 → 开源许可证` 查看全文与第三方组件许可（AndroidX / Jetpack Compose、Kotlin、Shizuku API、Material Icons）
 - 协议上游：<https://github.com/the-shop/mitnc>
 
 ## 参考项目与致谢

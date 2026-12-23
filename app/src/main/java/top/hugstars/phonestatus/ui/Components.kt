@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
@@ -111,6 +112,7 @@ fun WashCanvas(content: @Composable BoxScope.() -> Unit) {
  * @param title 页面标题
  * @param subtitle 页面副标题
  * @param modifier 外层修饰
+ * @param onBack 可选的返回回调，设置后在标题左侧显示返回按钮
  * @param actions 右侧操作按钮
  */
 @Composable
@@ -118,6 +120,7 @@ fun WashTopBar(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
@@ -149,6 +152,16 @@ fun WashTopBar(
             .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                WashIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "返回",
+                    onClick = onBack,
+                    size = 36.dp,
+                    tint = colors.textPrimary
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -187,6 +200,7 @@ fun WashTopBar(
  * 沉浸式页面骨架：固定毛玻璃标题栏覆盖在滚动内容之上
  * @param title 页面标题
  * @param subtitle 页面副标题
+ * @param onBack 可选的返回回调，设置后在标题左侧显示返回按钮
  * @param actions 右侧操作按钮
  * @param content 页面内容，参数为内容顶部需要留出的内边距
  */
@@ -194,6 +208,7 @@ fun WashTopBar(
 fun WashPageScaffold(
     title: String,
     subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable (topPadding: Dp) -> Unit
 ) {
@@ -212,6 +227,7 @@ fun WashPageScaffold(
         WashTopBar(
             title = title,
             subtitle = subtitle,
+            onBack = onBack,
             actions = actions,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -323,11 +339,14 @@ fun SectionHeader(
     }
 }
 
-/** 细分隔线，对应 --wa_color_line */
+/**
+ * 细分隔线，对应 --wa_color_line
+ * @param modifier 外层修饰
+ */
 @Composable
-fun WashDivider() {
+fun WashDivider(modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(1.dp)
             .background(LocalAppColors.current.line)
@@ -763,7 +782,8 @@ fun WashInput(
             textStyle = TextStyle(
                 color = colors.textPrimary,
                 fontSize = 14.sp,
-                lineHeight = 21.sp
+                lineHeight = 21.sp,
+                lineBreak = LineBreak.Simple
             ),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = keyboardOptions,
@@ -1089,20 +1109,27 @@ fun BottomNav(selected: MainTab, onSelect: (MainTab) -> Unit) {
  * @param value 右侧值
  * @param valueColor 右侧文字颜色，默认使用正文色
  * @param onClick 可选点击事件
+ * @param breakAll 是否在任意字符处换行（用于长 URL，近似 word-break: break-all）
+ * @param horizontalPadding 行内水平留白；点击区域与反馈仍覆盖整行宽度
  */
 @Composable
 fun KeyValueRow(
     label: String,
     value: String,
     valueColor: Color? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    breakAll: Boolean = false,
+    horizontalPadding: Dp = 0.dp
 ) {
     val colors = LocalAppColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = if (onClick != null) 6.dp else 4.dp),
+            .padding(
+                horizontal = horizontalPadding,
+                vertical = if (onClick != null) 6.dp else 4.dp
+            ),
         verticalAlignment = Alignment.Top
     ) {
         Text(
@@ -1110,15 +1137,57 @@ fun KeyValueRow(
             color = colors.textSecondary,
             fontSize = 12.sp,
             lineHeight = 19.sp,
+            style = TextStyle(lineBreak = LineBreak.Simple),
             modifier = Modifier.width(86.dp)
         )
         Text(
-            text = value,
+            text = if (breakAll) value.withBreakAll() else value,
             color = valueColor ?: colors.textPrimary,
             fontSize = 13.sp,
             lineHeight = 20.sp,
-            style = TextStyle(lineBreak = LineBreak.Paragraph),
+            style = TextStyle(lineBreak = LineBreak.Simple),
             modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * 在每个字符之间插入零宽空格，提供任意位置换行机会
+ * @returns 可在任意字符处断行的文本
+ */
+private fun String.withBreakAll(): String {
+    if (length <= 1) return this
+    val builder = StringBuilder(length * 2 - 1)
+    forEachIndexed { index, ch ->
+        if (index > 0) builder.append('\u200B')
+        builder.append(ch)
+    }
+    return builder.toString()
+}
+
+/**
+ * 时间线左侧时间列：日期在上、时间在下，优先展示发生时间
+ * @param timestamp 毫秒时间戳
+ * @param modifier 外层修饰
+ */
+@Composable
+fun TimelineTime(timestamp: Long, modifier: Modifier = Modifier) {
+    val colors = LocalAppColors.current
+    Column(modifier = modifier.width(60.dp)) {
+        Text(
+            text = formatTime(timestamp).substringBefore(' '),
+            color = colors.textTertiary,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 1
+        )
+        Text(
+            text = formatTime(timestamp, withDate = false),
+            color = colors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 18.sp,
+            maxLines = 1
         )
     }
 }
