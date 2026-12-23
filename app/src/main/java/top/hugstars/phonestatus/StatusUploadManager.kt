@@ -31,7 +31,19 @@ class StatusUploadManager(private val context: Context) {
      */
     suspend fun runUpload(trigger: String): UploadOutcome {
         val config = AppGraph.configStore.state.value
-        val snapshot = StatusCollector.collect(context, config)
+        val now = System.currentTimeMillis()
+        val scheduled = trigger.startsWith("schedule")
+        if (scheduled && config.enabledItems.isNotEmpty() &&
+            config.enabledItems.all { config.quietConfig.isItemBlocked(it, now) }
+        ) {
+            return UploadOutcome(true, null, "静默时段，跳过本次采集", 0L, null)
+        }
+        val snapshot = StatusCollector.collect(
+            context = context,
+            config = config,
+            now = now,
+            bypassQuiet = !scheduled
+        )
         val payloadText = snapshot.payload.toString()
         val pretty = runCatching { snapshot.payload.toString(2) }.getOrDefault(payloadText)
         val started = SystemClock.elapsedRealtime()

@@ -3,6 +3,7 @@ package top.hugstars.phonestatus
 import android.Manifest
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -33,6 +34,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +46,9 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.collect.Permissions
@@ -58,6 +63,7 @@ import top.hugstars.phonestatus.ui.LogDetailOverlay
 import top.hugstars.phonestatus.ui.LogsScreen
 import top.hugstars.phonestatus.ui.MainTab
 import top.hugstars.phonestatus.ui.PhoneStatusTheme
+import top.hugstars.phonestatus.ui.QuietHoursScreen
 import top.hugstars.phonestatus.ui.RuntimeScreen
 import top.hugstars.phonestatus.ui.SettingsScreen
 import top.hugstars.phonestatus.ui.WashBackdropState
@@ -107,6 +113,8 @@ class MainActivity : ComponentActivity() {
             val updateState by vm.updateState.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
             var showLicense by rememberSaveable { mutableStateOf(false) }
+            var showQuietHours by rememberSaveable { mutableStateOf(false) }
+            var settingsFocus by remember { mutableStateOf<String?>(null) }
             var selectedLog by remember { mutableStateOf<UploadLog?>(null) }
             val washBackdrop = remember { WashBackdropState() }
             val context = LocalContext.current
@@ -133,7 +141,9 @@ class MainActivity : ComponentActivity() {
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
+            val refreshScope = rememberCoroutineScope()
             DisposableEffect(lifecycleOwner, config.hideFromRecents) {
+                var delayedRefresh: Job? = null
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         autoDisableRevokedItems()
@@ -142,10 +152,19 @@ class MainActivity : ComponentActivity() {
                         vm.refreshPreview()
                         vm.refreshRuntimeInfo()
                         applyHideFromRecents(config.hideFromRecents)
+                        // 系统设置页返回后部分权限状态可能延迟生效，补一次刷新
+                        delayedRefresh?.cancel()
+                        delayedRefresh = refreshScope.launch {
+                            delay(700L)
+                            vm.refreshSystemState()
+                        }
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                onDispose {
+                    delayedRefresh?.cancel()
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
             }
 
             val openBrowserSettings = { intent: Intent, message: String? ->
@@ -209,6 +228,30 @@ class MainActivity : ComponentActivity() {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                     }
+                }
+                Unit
+            }
+            val openAutoStart = {
+                val miuiIntent = Intent().setComponent(
+                    ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                    )
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val launched = runCatching {
+                    startActivity(miuiIntent)
+                    true
+                }.getOrDefault(false)
+                if (launched) {
+                    Toast.makeText(context, "请在自启动管理中允许本应用", Toast.LENGTH_LONG).show()
+                } else {
+                    openBrowserSettings(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ),
+                        "请在权限管理中允许自启动"
+                    )
                 }
                 Unit
             }
@@ -398,6 +441,12 @@ class MainActivity : ComponentActivity() {
                                 onBack = { showLicense = false },
                                 onOpenUrl = openExternalUrl
                             )
+                        } else if (showQuietHours) {
+                            QuietHoursScreen(
+                                quietConfig = config.quietConfig,
+                                onSave = vm::saveQuietConfig,
+                                onBack = { showQuietHours = false }
+                            )
                         } else {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 Box(
@@ -430,7 +479,10 @@ class MainActivity : ComponentActivity() {
                                                     vm.showMessage("正在刷新采集预览…")
                                                 },
                                                 onCycleTheme = vm::cycleThemeMode,
-                                                onOpenPermissions = { tab = MainTab.SETTINGS },
+                                                onOpenPermissions = { focus ->
+                                                    settingsFocus = focus
+                                                    tab = MainTab.SETTINGS
+                                                },
                                                 onOpenLogs = { tab = MainTab.LOGS }
                                             )
                                             MainTab.LOGS -> LogsScreen(
@@ -450,6 +502,8 @@ class MainActivity : ComponentActivity() {
                                                 config = config,
                                                 permissions = permissions,
                                                 updateState = updateState,
+                                                focusPermission = settingsFocus,
+                                                onFocusPermissionConsumed = { settingsFocus = null },
                                                 onSaveUploadSettings = vm::saveUploadSettings,
                                                 onCheckUpdate = vm::checkForUpdate,
                                                 onOpenUrl = openExternalUrl,
@@ -460,6 +514,8 @@ class MainActivity : ComponentActivity() {
                                                 onLockScreenUploadOnceChange =
                                                     vm::setLockScreenUploadOnce,
                                                 onThemeModeChange = vm::setThemeMode,
+                                                onOpenQuietHours = { showQuietHours = true },
+                                                onOpenAutoStartSettings = openAutoStart,
                                                 onRequestLocationPermissions = requestLocation,
                                                 onRequestPhonePermission = requestPhone,
                                                 onRequestBluetoothPermission = requestBluetooth,

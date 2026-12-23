@@ -64,7 +64,7 @@ fun DashboardScreen(
     onUploadNow: () -> Unit,
     onRefresh: () -> Unit,
     onCycleTheme: () -> Unit,
-    onOpenPermissions: () -> Unit,
+    onOpenPermissions: (String?) -> Unit,
     onOpenLogs: () -> Unit
 ) {
     val missing = missingPermissionHints(config, permissions)
@@ -107,7 +107,10 @@ fun DashboardScreen(
             }
             if (missing.isNotEmpty()) {
                 item {
-                    MissingPermissionPanel(missing = missing, onClick = onOpenPermissions)
+                    MissingPermissionPanel(
+                        missing = missing,
+                        onClick = { onOpenPermissions(permissionFocusKey(missing)) }
+                    )
                 }
             }
             item {
@@ -458,6 +461,25 @@ fun itemTint(item: CollectItem): Color {
         CollectItem.HEART_RATE -> colors.dangerText
     }
 }
+
+/**
+ * 将缺失权限提示映射为设置页权限行定位键
+ * @param missing 缺失权限提示列表
+ * @returns 第一个可定位的权限键，无法映射返回 null
+ */
+private fun permissionFocusKey(missing: List<String>): String? =
+    missing.firstNotNullOfOrNull { hint ->
+        when (hint) {
+            "精确位置" -> "precise_location"
+            "后台定位" -> "background_location"
+            "电话状态" -> "phone"
+            "蓝牙连接" -> "bluetooth"
+            "通知使用权" -> "notification"
+            "Shizuku 授权" -> "shizuku"
+            "精确闹钟" -> "exact_alarm"
+            else -> null
+        }
+    }
 
 /**
  * 计算当前启用项缺失的关键权限提示

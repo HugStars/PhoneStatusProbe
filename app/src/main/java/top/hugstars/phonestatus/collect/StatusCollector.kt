@@ -60,8 +60,8 @@ object StatusCollector {
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private const val MEDIA_FALLBACK_TEXT_LIMIT = 40
-    private const val GPS_MAX_AGE_MS = 10 * 60 * 1000L
-    private const val GPS_FIX_TIMEOUT_MS = 4_000L
+    private const val LOCATION_MAX_AGE_MS = 10 * 60 * 1000L
+    private const val LOCATION_FIX_TIMEOUT_MS = 3_000L
 
     /** 常见视频应用包名前缀，用于区分视频与音频播放 */
     private val VIDEO_PACKAGE_PREFIXES = listOf(
@@ -89,12 +89,31 @@ object StatusCollector {
     )
 
     /**
-     * 仅采集配置中开启的项目
+     * 仅采集配置中开启且当前不处于静默时段的项目
      * @param context 应用上下文
      * @param config 当前配置
+     * @param now 当前时间戳，用于判断静默时段
+     * @param bypassQuiet 是否忽略静默时段（手动上传时使用）
      * @returns 采集快照
      */
-    suspend fun collect(context: Context, config: AppConfig): CollectSnapshot {
+    suspend fun collect(
+        context: Context,
+        config: AppConfig,
+        now: Long = System.currentTimeMillis(),
+        bypassQuiet: Boolean = false
+    ): CollectSnapshot {
+        val blockedItems = if (bypassQuiet) {
+            emptySet()
+        } else {
+            config.enabledItems.filterTo(mutableSetOf()) { item ->
+                config.quietConfig.isItemBlocked(item, now)
+            }
+        }
+        val activeConfig = if (blockedItems.isEmpty()) {
+            config
+        } else {
+            config.copy(enabledItems = config.enabledItems - blockedItems)
+        }
         val payload = JSONObject().apply {
             put("source", config.source)
             put("timestamp", System.currentTimeMillis())
@@ -103,19 +122,34 @@ object StatusCollector {
         val previews = mutableMapOf<CollectItem, String>()
         val phone = JSONObject()
 
-        collectSafely("手机电量", issues) { collectPhoneBattery(context, config, phone, previews) }
-        collectSafely("网络", issues) { collectNetwork(context, config, phone, previews) }
-        collectSafely("位置", issues) { collectLocation(context, config, phone, previews, issues) }
-        collectSafely("音量与勿扰", issues) { collectAudio(context, config, phone, previews) }
+        collectSafely("手机电量", issues) {
+            collectPhoneBattery(context, activeConfig, phone, previews)
+        }
+        collectSafely("网络", issues) { collectNetwork(context, activeConfig, phone, previews) }
+        collectSafely("位置", issues) {
+            collectLocation(context, activeConfig, phone, previews, issues)
+        }
+        collectSafely("音量与勿扰", issues) {
+            collectAudio(context, activeConfig, phone, previews)
+        }
         if (phone.length() > 0) payload.put("phone", phone)
 
-        collectSafely("耳机", issues) { collectEarphone(context, config, payload, previews, issues) }
-        collectSafely("媒体", issues) { collectMedia(context, config, payload, previews, issues) }
-        collectSafely("手表", issues) { collectWatch(context, config, payload, previews, issues) }
-        collectSafely("心率", issues) { collectHeartRate(context, config, payload, previews, issues) }
+        collectSafely("耳机", issues) {
+            collectEarphone(context, activeConfig, payload, previews, issues)
+        }
+        collectSafely("媒体", issues) {
+            collectMedia(context, activeConfig, payload, previews, issues)
+        }
+        collectSafely("手表", issues) {
+            collectWatch(context, activeConfig, payload, previews, issues)
+        }
+        collectSafely("心率", issues) {
+            collectHeartRate(context, activeConfig, payload, previews, issues)
+        }
         config.enabledItems.forEach { item ->
             if (previews[item].isNullOrBlank()) previews[item] = "暂无数据"
         }
+        blockedItems.forEach { previews[it] = "静默时段" }
 
         return CollectSnapshot(
             payload = payload,
@@ -300,7 +334,7 @@ object StatusCollector {
     }
 
     /**
-     * 采集 GPS 位置
+     * 采集位置信息，优先 GPS，不可用时回退网络 / WiFi 定位
      */
     private suspend fun collectLocation(
         context: Context,
@@ -321,12 +355,13 @@ object StatusCollector {
             previews[CollectItem.LOCATION] = "定位服务不可用"
             return
         }
-        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            issues += "位置：GPS 未开启"
-            previews[CollectItem.LOCATION] = "请开启 GPS"
+        if (!manager.isLocationEnabled) {
+            issues += "位置：定位服务未开启"
+            previews[CollectItem.LOCATION] = "请开启定位服务"
+            phone.put("location", JSONObject.NULL)
             return
         }
-        val best = withContext(Dispatchers.IO) { readGpsLocation(manager, context) }
+        val best = withContext(Dispatchers.IO) { readBestLocation(manager, context) }
         phone.put("location", best?.let { loc ->
             JSONObject().apply {
                 put("latitude", loc.latitude)
@@ -337,11 +372,12 @@ object StatusCollector {
             }
         } ?: JSONObject.NULL)
         previews[CollectItem.LOCATION] = if (best == null) {
-            "暂无 GPS 位置"
+            "暂无位置信息"
         } else {
             String.format(
                 java.util.Locale.US,
-                "GPS · %.4f, %.4f · ±%.0fm",
+                "%s · %.4f, %.4f · ±%.0fm",
+                locationProviderLabel(best.provider),
                 best.latitude,
                 best.longitude,
                 best.accuracy
@@ -350,35 +386,90 @@ object StatusCollector {
     }
 
     /**
-     * 读取 GPS 最近位置，位置过旧或缺失时尝试获取一次新定位
-     * @returns GPS 位置，暂无定位返回 null
+     * 将定位来源转换为预览文案
+     * @param provider 定位 Provider 名称
+     * @returns 中文来源标签
      */
-    @SuppressLint("MissingPermission")
-    private fun readGpsLocation(manager: LocationManager, context: Context): Location? {
-        val last = runCatching {
-            manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-        }.getOrNull()
-        if (last != null && System.currentTimeMillis() - last.time <= GPS_MAX_AGE_MS) return last
-        val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            requestGpsLocation(manager, context)
-        } else {
-            requestGpsLocationLegacy(manager)
-        }
-        return current ?: last
+    private fun locationProviderLabel(provider: String?): String = when (provider) {
+        LocationManager.GPS_PROVIDER -> "GPS"
+        LocationManager.NETWORK_PROVIDER -> "网络定位"
+        LocationManager.PASSIVE_PROVIDER -> "被动定位"
+        else -> provider?.takeIf { it.isNotBlank() } ?: "定位"
     }
 
     /**
-     * Android 11+ 获取一次当前 GPS 定位
+     * 读取最佳位置：GPS 最近位置 → 获取新 GPS 定位 → 网络最近位置 → 获取新网络定位
+     * @returns 位置，全部不可用时返回 null
+     */
+    @SuppressLint("MissingPermission")
+    private fun readBestLocation(manager: LocationManager, context: Context): Location? {
+        val gpsLast = lastKnownLocation(manager, LocationManager.GPS_PROVIDER)
+        if (gpsLast != null && isFreshLocation(gpsLast)) return gpsLast
+        val gpsCurrent = requestCurrentLocation(manager, context, LocationManager.GPS_PROVIDER)
+        if (gpsCurrent != null) return gpsCurrent
+        val networkLast = lastKnownLocation(manager, LocationManager.NETWORK_PROVIDER)
+        if (networkLast != null && isFreshLocation(networkLast)) return networkLast
+        val networkCurrent = requestCurrentLocation(manager, context, LocationManager.NETWORK_PROVIDER)
+        if (networkCurrent != null) return networkCurrent
+        return listOfNotNull(gpsLast, networkLast).maxByOrNull { it.time }
+    }
+
+    /**
+     * 判断位置是否足够新
+     * @param location 位置
+     * @returns 是否在有效期内
+     */
+    private fun isFreshLocation(location: Location): Boolean =
+        System.currentTimeMillis() - location.time <= LOCATION_MAX_AGE_MS
+
+    /**
+     * 读取指定 Provider 的最近缓存位置
+     * @param manager 定位服务
+     * @param provider Provider 名称
+     * @returns 位置，失败返回 null
+     */
+    @SuppressLint("MissingPermission")
+    private fun lastKnownLocation(manager: LocationManager, provider: String): Location? =
+        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+
+    /**
+     * 尝试获取一次当前定位，先判断 Provider 是否可用
+     * @param manager 定位服务
+     * @param context 应用上下文
+     * @param provider Provider 名称
+     * @returns 定位结果，不可用或超时返回 null
+     */
+    @SuppressLint("MissingPermission")
+    private fun requestCurrentLocation(
+        manager: LocationManager,
+        context: Context,
+        provider: String
+    ): Location? {
+        val enabled = runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+        if (!enabled) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            requestCurrentLocationModern(manager, context, provider)
+        } else {
+            requestCurrentLocationLegacy(manager, provider)
+        }
+    }
+
+    /**
+     * Android 11+ 获取一次当前定位
      * @returns 定位结果，超时返回 null
      */
     @SuppressLint("MissingPermission")
-    private fun requestGpsLocation(manager: LocationManager, context: Context): Location? {
+    private fun requestCurrentLocationModern(
+        manager: LocationManager,
+        context: Context,
+        provider: String
+    ): Location? {
         val latch = CountDownLatch(1)
         val result = AtomicReference<Location?>()
         val cancellation = CancellationSignal()
         runCatching {
             manager.getCurrentLocation(
-                LocationManager.GPS_PROVIDER,
+                provider,
                 cancellation,
                 context.mainExecutor
             ) { location ->
@@ -386,18 +477,21 @@ object StatusCollector {
                 latch.countDown()
             }
         }.onFailure { return null }
-        val received = latch.await(GPS_FIX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        val received = latch.await(LOCATION_FIX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         if (!received) cancellation.cancel()
         return if (received) result.get() else null
     }
 
     /**
-     * Android 10 获取一次当前 GPS 定位
+     * Android 10 获取一次当前定位
      * @returns 定位结果，超时返回 null
      */
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
-    private fun requestGpsLocationLegacy(manager: LocationManager): Location? {
+    private fun requestCurrentLocationLegacy(
+        manager: LocationManager,
+        provider: String
+    ): Location? {
         val latch = CountDownLatch(1)
         val result = AtomicReference<Location?>()
         val listener = object : LocationListener {
@@ -408,12 +502,12 @@ object StatusCollector {
         }
         runCatching {
             manager.requestSingleUpdate(
-                LocationManager.GPS_PROVIDER,
+                provider,
                 listener,
                 Looper.getMainLooper()
             )
         }.onFailure { return null }
-        val received = latch.await(GPS_FIX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        val received = latch.await(LOCATION_FIX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         if (!received) manager.removeUpdates(listener)
         return if (received) result.get() else null
     }

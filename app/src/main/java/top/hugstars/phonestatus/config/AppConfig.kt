@@ -9,7 +9,7 @@ package top.hugstars.phonestatus.config
 enum class CollectItem(val key: String, val title: String, val description: String) {
     PHONE_BATTERY("phone_battery", "手机电量", "电量、充电状态与电池温度"),
     NETWORK("network", "网络状态", "WiFi / 移动网络类型与运营商"),
-    LOCATION("location", "位置信息", "最近一次已知位置，低功耗读取"),
+    LOCATION("location", "位置信息", "GPS 优先，不可用时回退网络定位"),
     AUDIO("audio", "音量与勿扰", "音量、铃声模式、震动与勿扰"),
     EARPHONE("earphone", "耳机状态", "已连接耳机名称与电量"),
     MEDIA("media", "媒体播放", "当前歌曲、歌手与暂停状态"),
@@ -48,6 +48,7 @@ enum class ThemeMode(val key: String, val label: String) {
  * @property hideLauncherIcon 是否隐藏桌面图标
  * @property lockScreenUploadOnce 锁屏后仅允许一次定时上传，等待亮屏后恢复
  * @property themeMode 外观主题模式
+ * @property quietConfig 全局与分项静默时段规则
  * @property enabledItems 已开启的采集项
  */
 data class AppConfig(
@@ -60,6 +61,7 @@ data class AppConfig(
     val hideLauncherIcon: Boolean = false,
     val lockScreenUploadOnce: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val quietConfig: QuietConfig = QuietConfig(),
     val enabledItems: Set<CollectItem> = CollectItem.values().toSet()
 ) {
     /** 是否存在任何已开启的采集项 */
@@ -75,6 +77,7 @@ data class AppConfig(
         intervalMinutes = intervalMinutes.coerceIn(1, 1440),
         timeoutSeconds = timeoutSeconds.coerceIn(1, 120),
         endpointUrl = endpointUrl.trim(),
-        source = source.trim().ifBlank { "phone" }
+        source = source.trim().ifBlank { "phone" },
+        quietConfig = quietConfig.normalized()
     )
 }

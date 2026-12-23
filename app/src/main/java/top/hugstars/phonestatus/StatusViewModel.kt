@@ -20,6 +20,7 @@ import top.hugstars.phonestatus.collect.Permissions
 import top.hugstars.phonestatus.collect.StatusCollector
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.ConfigStore
+import top.hugstars.phonestatus.config.QuietConfig
 import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.config.UpdateConfig
 import top.hugstars.phonestatus.data.HistoryState
@@ -315,6 +316,17 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
                 _busy.value = false
             }
         }
+    }
+
+    /**
+     * 保存静默时段配置并刷新预览
+     * @param quietConfig 全局与分项静默规则
+     */
+    fun saveQuietConfig(quietConfig: QuietConfig) {
+        configStore.update { it.copy(quietConfig = quietConfig.normalized()) }
+        refreshSystemState()
+        refreshPreview()
+        _messages.tryEmit("静默时段已保存")
     }
 
     /** 清空上传日志 */

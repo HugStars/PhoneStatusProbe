@@ -9,8 +9,10 @@ import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.formatByteCount
 import top.hugstars.phonestatus.data.formatProcessUptime
+import top.hugstars.phonestatus.config.QuietRule
 import top.hugstars.phonestatus.net.StatusUploader
 import top.hugstars.phonestatus.net.UpdateChecker
+import java.util.Calendar
 
 /**
  * 纯逻辑单元测试
@@ -50,6 +52,46 @@ class PureLogicTest {
         assertTrue(UpdateChecker.compareVersions("1.10.0", "1.9.9") > 0)
         assertEquals("1.2.3", UpdateChecker.normalizeVersion("v1.2.3-beta+1"))
         assertEquals("", UpdateChecker.normalizeVersion("abc"))
+    }
+
+    @Test
+    fun quietRuleTimeWindowsWork() {
+        fun localTime(dayOfWeek: Int, hour: Int, minute: Int = 0): Long {
+            val calendar = Calendar.getInstance()
+            calendar.set(Calendar.DAY_OF_WEEK, dayOfWeek)
+            calendar.set(Calendar.HOUR_OF_DAY, hour)
+            calendar.set(Calendar.MINUTE, minute)
+            calendar.set(Calendar.SECOND, 0)
+            calendar.set(Calendar.MILLISECOND, 0)
+            return calendar.timeInMillis
+        }
+        val overnight = QuietRule(
+            enabled = true,
+            startMinute = 22 * 60,
+            endMinute = 8 * 60,
+            daysMask = QuietRule.WORKDAYS
+        )
+        assertTrue(overnight.isActiveAt(localTime(Calendar.TUESDAY, 23)))
+        assertTrue(overnight.isActiveAt(localTime(Calendar.TUESDAY, 7)))
+        assertFalse(overnight.isActiveAt(localTime(Calendar.MONDAY, 7)))
+        assertTrue(overnight.isActiveAt(localTime(Calendar.FRIDAY, 23)))
+        assertTrue(overnight.isActiveAt(localTime(Calendar.SATURDAY, 7)))
+        assertFalse(overnight.isActiveAt(localTime(Calendar.SATURDAY, 23)))
+        assertFalse(overnight.isActiveAt(localTime(Calendar.SUNDAY, 7)))
+        assertFalse(overnight.isActiveAt(localTime(Calendar.MONDAY, 8)))
+
+        val daytime = QuietRule(
+            enabled = true,
+            startMinute = 9 * 60,
+            endMinute = 17 * 60,
+            daysMask = QuietRule.WEEKEND
+        )
+        assertTrue(daytime.isActiveAt(localTime(Calendar.SATURDAY, 9)))
+        assertTrue(daytime.isActiveAt(localTime(Calendar.SUNDAY, 16, 59)))
+        assertFalse(daytime.isActiveAt(localTime(Calendar.SUNDAY, 17)))
+        assertFalse(daytime.isActiveAt(localTime(Calendar.FRIDAY, 10)))
+        assertFalse(daytime.copy(enabled = false).isActiveAt(localTime(Calendar.SATURDAY, 10)))
+        assertFalse(daytime.copy(endMinute = 9 * 60).isActiveAt(localTime(Calendar.SATURDAY, 10)))
     }
 
     @Test

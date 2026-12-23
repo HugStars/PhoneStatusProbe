@@ -45,6 +45,7 @@ class ConfigStore(context: Context) {
             hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false),
             lockScreenUploadOnce = prefs.getBoolean(KEY_LOCK_SCREEN_UPLOAD_ONCE, false),
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null)),
+            quietConfig = QuietConfig.fromJson(prefs.getString(KEY_QUIET_CONFIG, null)),
             enabledItems = enabled
         ).normalized()
     }
@@ -64,6 +65,7 @@ class ConfigStore(context: Context) {
             .putBoolean(KEY_HIDE_LAUNCHER_ICON, config.hideLauncherIcon)
             .putBoolean(KEY_LOCK_SCREEN_UPLOAD_ONCE, config.lockScreenUploadOnce)
             .putString(KEY_THEME_MODE, config.themeMode.key)
+            .putString(KEY_QUIET_CONFIG, config.quietConfig.toJson())
             .apply {
                 CollectItem.values().forEach { item ->
                     putBoolean(KEY_ITEM_PREFIX + item.key, item in config.enabledItems)
@@ -83,6 +85,7 @@ class ConfigStore(context: Context) {
         const val KEY_HIDE_LAUNCHER_ICON = "hide_launcher_icon"
         const val KEY_LOCK_SCREEN_UPLOAD_ONCE = "lock_screen_upload_once"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_QUIET_CONFIG = "quiet_config"
         const val KEY_ITEM_PREFIX = "item_"
     }
 }

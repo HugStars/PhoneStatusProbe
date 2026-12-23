@@ -1,5 +1,6 @@
 package top.hugstars.phonestatus.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Bluetooth
@@ -30,11 +35,13 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import top.hugstars.phonestatus.BuildConfig
 import top.hugstars.phonestatus.R
 import top.hugstars.phonestatus.collect.PermissionState
@@ -66,6 +74,8 @@ fun SettingsScreen(
     config: AppConfig,
     permissions: PermissionState,
     updateState: UpdateState,
+    focusPermission: String?,
+    onFocusPermissionConsumed: () -> Unit,
     onSaveUploadSettings: (endpoint: String, interval: String, timeout: String, source: String) -> String?,
     onCheckUpdate: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -75,6 +85,8 @@ fun SettingsScreen(
     onAddQuickTile: () -> Unit,
     onLockScreenUploadOnceChange: (Boolean) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onOpenQuietHours: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
     onRequestLocationPermissions: () -> Unit,
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
@@ -85,10 +97,19 @@ fun SettingsScreen(
     onRequestIgnoreBatteryOptimization: () -> Unit
 ) {
     var confirmHideLauncherIcon by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(focusPermission) {
+        if (!focusPermission.isNullOrBlank()) {
+            delay(180L)
+            // 先滚动到权限中心卡片，使其进入组合后再定位具体权限行
+            listState.scrollToItem(7)
+        }
+    }
     WashPageScaffold(
         title = "设置"
     ) { topPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 14.dp,
@@ -110,6 +131,8 @@ fun SettingsScreen(
                     onHideLauncherIconChange = onHideLauncherIconChange,
                     onAddQuickTile = onAddQuickTile,
                     onLockScreenUploadOnceChange = onLockScreenUploadOnceChange,
+                    onOpenQuietHours = onOpenQuietHours,
+                    onOpenAutoStartSettings = onOpenAutoStartSettings,
                     onRequestHideLauncherConfirm = { confirmHideLauncherIcon = true }
                 )
             }
@@ -117,6 +140,8 @@ fun SettingsScreen(
             item {
                 PermissionsCard(
                     permissions = permissions,
+                    focusPermission = focusPermission,
+                    onFocusPermissionConsumed = onFocusPermissionConsumed,
                     onRequestLocationPermissions = onRequestLocationPermissions,
                     onRequestPhonePermission = onRequestPhonePermission,
                     onRequestBluetoothPermission = onRequestBluetoothPermission,
@@ -287,6 +312,8 @@ private fun RunSettingsCard(
     onHideLauncherIconChange: (Boolean) -> Unit,
     onAddQuickTile: () -> Unit,
     onLockScreenUploadOnceChange: (Boolean) -> Unit,
+    onOpenQuietHours: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
     onRequestHideLauncherConfirm: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -294,6 +321,15 @@ private fun RunSettingsCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
     ) {
+        SettingActionRow(
+            icon = Icons.Outlined.Schedule,
+            tint = colors.accentText,
+            title = "静默时段",
+            detail = "按时段关闭全部或指定采集项",
+            actionLabel = "配置",
+            onAction = onOpenQuietHours
+        )
+        WashDivider()
         SettingSwitchRow(
             icon = Icons.Outlined.PhoneAndroid,
             tint = colors.accentText,
@@ -333,6 +369,15 @@ private fun RunSettingsCard(
             detail = "控制中心一键入口",
             actionLabel = "添加",
             onAction = onAddQuickTile
+        )
+        WashDivider()
+        SettingActionRow(
+            icon = Icons.Outlined.Autorenew,
+            tint = colors.accentText,
+            title = "自启动",
+            detail = "允许系统在后台唤醒定时采集（部分系统需手动开启）",
+            actionLabel = "去设置",
+            onAction = onOpenAutoStartSettings
         )
     }
 }
@@ -420,9 +465,12 @@ private fun SettingSwitchRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PermissionsCard(
     permissions: PermissionState,
+    focusPermission: String?,
+    onFocusPermissionConsumed: () -> Unit,
     onRequestLocationPermissions: () -> Unit,
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
@@ -432,6 +480,19 @@ private fun PermissionsCard(
     onOpenExactAlarmSettings: () -> Unit,
     onRequestIgnoreBatteryOptimization: () -> Unit
 ) {
+    val requesters = remember {
+        listOf(
+            "precise_location", "background_location", "phone", "bluetooth",
+            "notification", "shizuku", "exact_alarm", "battery_optimization"
+        ).associateWith { BringIntoViewRequester() }
+    }
+    LaunchedEffect(focusPermission) {
+        val key = focusPermission ?: return@LaunchedEffect
+        delay(260L)
+        requesters[key]?.bringIntoView()
+        delay(280L)
+        onFocusPermissionConsumed()
+    }
     WashCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
@@ -439,10 +500,13 @@ private fun PermissionsCard(
         PermissionRow(
             icon = Icons.Outlined.LocationOn,
             title = "精确位置",
-            detail = "读取 GPS 位置，需授权精确位置权限",
+            detail = "读取 GPS / 网络定位，需授权精确位置权限",
             granted = permissions.preciseLocation,
             actionLabel = "授权",
-            onAction = onRequestLocationPermissions
+            onAction = onRequestLocationPermissions,
+            modifier = Modifier.bringIntoViewRequester(
+                requesters.getValue("precise_location")
+            )
         )
         WashDivider()
         PermissionRow(
@@ -451,7 +515,10 @@ private fun PermissionsCard(
             detail = "后台定时采集需设为「始终允许」",
             granted = permissions.backgroundLocation,
             actionLabel = "去设置",
-            onAction = onOpenBackgroundLocationSettings
+            onAction = onOpenBackgroundLocationSettings,
+            modifier = Modifier.bringIntoViewRequester(
+                requesters.getValue("background_location")
+            )
         )
         WashDivider()
         PermissionRow(
@@ -460,7 +527,8 @@ private fun PermissionsCard(
             detail = "识别 5G / 4G 等移动网络类型与运营商",
             granted = permissions.phoneState,
             actionLabel = "授权",
-            onAction = onRequestPhonePermission
+            onAction = onRequestPhonePermission,
+            modifier = Modifier.bringIntoViewRequester(requesters.getValue("phone"))
         )
         WashDivider()
         PermissionRow(
@@ -469,7 +537,8 @@ private fun PermissionsCard(
             detail = "读取已连接耳机的名称与电量",
             granted = permissions.bluetoothConnect,
             actionLabel = "授权",
-            onAction = onRequestBluetoothPermission
+            onAction = onRequestBluetoothPermission,
+            modifier = Modifier.bringIntoViewRequester(requesters.getValue("bluetooth"))
         )
         WashDivider()
         PermissionRow(
@@ -478,12 +547,13 @@ private fun PermissionsCard(
             detail = "读取当前媒体播放状态",
             granted = permissions.mediaAccess,
             actionLabel = "去开启",
-            onAction = onOpenNotificationAccess
+            onAction = onOpenNotificationAccess,
+            modifier = Modifier.bringIntoViewRequester(requesters.getValue("notification"))
         )
         WashDivider()
         PermissionRow(
             icon = Icons.Outlined.FavoriteBorder,
-            title = "Shizuku 心率读取",
+            title = "Shizuku 授权",
             detail = when {
                 !permissions.shizukuRunning -> "请先启动 Shizuku"
                 !permissions.shizukuPermission -> "授权后读取小米运动健康心率"
@@ -492,7 +562,8 @@ private fun PermissionsCard(
             granted = permissions.shizukuPermission,
             actionLabel = if (permissions.shizukuRunning) "授权" else "未运行",
             actionEnabled = permissions.shizukuRunning,
-            onAction = onRequestShizuku
+            onAction = onRequestShizuku,
+            modifier = Modifier.bringIntoViewRequester(requesters.getValue("shizuku"))
         )
         WashDivider()
         PermissionRow(
@@ -501,7 +572,8 @@ private fun PermissionsCard(
             detail = "保证定时任务按时触发",
             granted = permissions.exactAlarm,
             actionLabel = "去开启",
-            onAction = onOpenExactAlarmSettings
+            onAction = onOpenExactAlarmSettings,
+            modifier = Modifier.bringIntoViewRequester(requesters.getValue("exact_alarm"))
         )
         WashDivider()
         PermissionRow(
@@ -510,11 +582,25 @@ private fun PermissionsCard(
             detail = "减少后台被系统限制",
             granted = permissions.ignoreBatteryOptimization,
             actionLabel = "去设置",
-            onAction = onRequestIgnoreBatteryOptimization
+            onAction = onRequestIgnoreBatteryOptimization,
+            modifier = Modifier.bringIntoViewRequester(
+                requesters.getValue("battery_optimization")
+            )
         )
     }
 }
 
+/**
+ * 权限行：标题旁显示授权状态，未授权时右侧提供操作按钮
+ * @param icon 图标
+ * @param title 权限名称
+ * @param detail 权限说明
+ * @param granted 是否已授权
+ * @param actionLabel 操作按钮文案
+ * @param onAction 操作回调
+ * @param actionEnabled 按钮是否可用
+ * @param modifier 外层修饰
+ */
 @Composable
 private fun PermissionRow(
     icon: ImageVector,
@@ -523,12 +609,13 @@ private fun PermissionRow(
     granted: Boolean,
     actionLabel: String,
     onAction: () -> Unit,
-    actionEnabled: Boolean = true
+    actionEnabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
     val tint = if (granted) colors.successText else colors.warningText
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -536,14 +623,23 @@ private fun PermissionRow(
         IconTile(icon = icon, tint = tint, size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(6.dp))
+                StatusPill(
+                    text = if (granted) "已授权" else "未授权",
+                    color = tint,
+                    showDot = true
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 text = detail,
@@ -552,21 +648,15 @@ private fun PermissionRow(
                 lineHeight = 17.sp
             )
         }
-        Spacer(Modifier.width(10.dp))
-        if (granted) {
-            StatusPill(text = "已授权", color = tint, showDot = true)
-        } else {
-            Column(horizontalAlignment = Alignment.End) {
-                StatusPill(text = "未授权", color = tint, showDot = true)
-                Spacer(Modifier.height(6.dp))
-                WashButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    variant = WashButtonVariant.LINE,
-                    size = WashButtonSize.SM,
-                    enabled = actionEnabled
-                )
-            }
+        if (!granted) {
+            Spacer(Modifier.width(8.dp))
+            WashButton(
+                text = actionLabel,
+                onClick = onAction,
+                variant = WashButtonVariant.LINE,
+                size = WashButtonSize.SM,
+                enabled = actionEnabled
+            )
         }
     }
 }
