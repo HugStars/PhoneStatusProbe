@@ -113,6 +113,7 @@ fun WashCanvas(content: @Composable BoxScope.() -> Unit) {
 /**
  * 顶部固定毛玻璃标题栏，背景延伸到状态栏区域
  * @param title 页面标题
+ * @param subtitle 页面副标题
  * @param modifier 外层修饰
  * @param onBack 可选的返回回调，设置后在标题左侧显示返回按钮
  * @param actions 右侧操作按钮
@@ -120,6 +121,7 @@ fun WashCanvas(content: @Composable BoxScope.() -> Unit) {
 @Composable
 fun WashTopBar(
     title: String,
+    subtitle: String? = null,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null
@@ -168,16 +170,28 @@ fun WashTopBar(
                 )
                 Spacer(Modifier.width(10.dp))
             }
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 26.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 26.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = subtitle,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             if (actions != null) {
                 Spacer(Modifier.width(8.dp))
                 Row(
@@ -193,6 +207,7 @@ fun WashTopBar(
 /**
  * 沉浸式页面骨架：固定毛玻璃标题栏覆盖在滚动内容之上
  * @param title 页面标题
+ * @param subtitle 页面副标题
  * @param onBack 可选的返回回调，设置后在标题左侧显示返回按钮
  * @param actions 右侧操作按钮
  * @param content 页面内容，参数为内容顶部需要留出的内边距
@@ -200,6 +215,7 @@ fun WashTopBar(
 @Composable
 fun WashPageScaffold(
     title: String,
+    subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable (topPadding: Dp) -> Unit
@@ -219,6 +235,7 @@ fun WashPageScaffold(
         }
         WashTopBar(
             title = title,
+            subtitle = subtitle,
             onBack = onBack,
             actions = actions,
             modifier = Modifier
@@ -233,6 +250,7 @@ fun WashPageScaffold(
  * @param modifier 外层修饰
  * @param onClick 可选点击事件
  * @param contentPadding 内边距
+ * @param frosted 是否使用毛玻璃底色
  * @param content 卡片内容
  */
 @Composable
@@ -240,14 +258,15 @@ fun WashCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(20.dp),
+    frosted: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(24.dp)
     val base = modifier
         .clip(shape)
-        .background(colors.surface)
-        .border(1.dp, colors.border, shape)
+        .background(if (frosted) colors.glass else colors.surface)
+        .border(1.dp, if (frosted) colors.line else colors.border, shape)
     val clickable = if (onClick != null) base.clickable(onClick = onClick) else base
     Column(modifier = clickable.padding(contentPadding), content = content)
 }
@@ -292,11 +311,13 @@ fun WashCardHeader(
  * 分组标题
  * @param title 标题
  * @param subtitle 可选说明
+ * @param trailing 右侧内容
  */
 @Composable
 fun SectionHeader(
     title: String,
-    subtitle: String? = null
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     Row(
@@ -323,6 +344,7 @@ fun SectionHeader(
                 )
             }
         }
+        if (trailing != null) trailing()
     }
 }
 
@@ -657,6 +679,7 @@ fun WashButton(
  * @param selected 是否选中
  * @param onClick 点击回调
  * @param modifier 外层修饰
+ * @param icon 可选图标
  * @param compact 是否使用紧凑高度
  */
 @Composable
@@ -665,6 +688,7 @@ fun WashChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     compact: Boolean = false
 ) {
     val colors = LocalAppColors.current
@@ -680,6 +704,15 @@ fun WashChip(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) colors.onHighlight else colors.textSecondary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+        }
         Text(
             text = text,
             color = if (selected) colors.onHighlight else colors.textSecondary,
@@ -714,6 +747,7 @@ fun WashFieldLabel(text: String) {
  * @param singleLine 是否单行
  * @param maxLines 最大行数
  * @param keyboardOptions 键盘配置
+ * @param isError 是否错误状态
  */
 @Composable
 fun WashInput(
@@ -723,17 +757,23 @@ fun WashInput(
     placeholder: String = "",
     singleLine: Boolean = true,
     maxLines: Int = if (singleLine) 1 else 3,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    isError: Boolean = false
 ) {
     val colors = LocalAppColors.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
-    val borderColor = if (focused) colors.textPrimary else colors.line
+    val borderColor = when {
+        isError -> colors.danger
+        focused -> colors.textPrimary
+        else -> colors.line
+    }
+    val ringColor = if (isError) colors.dangerSoft else colors.focusRing
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 40.dp)
-            .then(if (focused) Modifier.washFocusRing(colors.focusRing) else Modifier)
+            .then(if (focused) Modifier.washFocusRing(ringColor) else Modifier)
             .clip(shape)
             .background(colors.field)
             .border(1.dp, borderColor, shape)
@@ -847,6 +887,7 @@ fun WashStat(
  * @param confirmLabel 确认按钮文案
  * @param onConfirm 确认回调
  * @param onDismiss 取消 / 关闭回调
+ * @param dismissLabel 取消按钮文案
  * @param confirmVariant 确认按钮变体
  */
 @Composable
@@ -856,6 +897,7 @@ fun WashDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    dismissLabel: String = "取消",
     confirmVariant: WashButtonVariant = WashButtonVariant.PRIMARY
 ) {
     val colors = LocalAppColors.current
@@ -891,7 +933,7 @@ fun WashDialog(
         },
         dismissButton = {
             WashButton(
-                text = "取消",
+                text = dismissLabel,
                 onClick = onDismiss,
                 variant = WashButtonVariant.SOFT,
                 size = WashButtonSize.SM
@@ -916,7 +958,8 @@ data class WashTabOption(val label: String, val icon: ImageVector? = null)
  * @param modifier 外层修饰
  * @param height 内容高度
  * @param compact 是否紧凑字号与图标
- * @param containerBrush 容器渐变背景，设置后优先于默认软底色
+ * @param containerColor 容器背景色，默认使用语义软底色
+ * @param containerBrush 容器渐变背景，设置后优先于 containerColor
  * @param borderColor 容器描边色，默认使用细分隔线色
  */
 @Composable
@@ -927,6 +970,7 @@ fun WashSlidingTabs(
     modifier: Modifier = Modifier,
     height: Dp = 36.dp,
     compact: Boolean = true,
+    containerColor: Color? = null,
     containerBrush: Brush? = null,
     borderColor: Color? = null
 ) {
@@ -943,7 +987,7 @@ fun WashSlidingTabs(
                 if (containerBrush != null) {
                     Modifier.background(containerBrush)
                 } else {
-                    Modifier.background(colors.soft)
+                    Modifier.background(containerColor ?: colors.soft)
                 }
             )
             .border(1.dp, borderColor ?: colors.line, shape)
