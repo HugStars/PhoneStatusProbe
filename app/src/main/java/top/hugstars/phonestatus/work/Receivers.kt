@@ -31,9 +31,18 @@ class CollectAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val config = AppGraph.configStore.state.value
-                if (LockUploadGate.shouldSkip(context, config.lockScreenUploadOnce)) {
-                    // 锁屏期间已经上传过一次，等待亮屏后再恢复
-                    return@launch
+                when (LockUploadGate.decide(context, config.lockScreenUploadOnce)) {
+                    LockGateDecision.SKIP_FIRST -> {
+                        AppGraph.wakeupStore.record(
+                            WakeupType.LOCK_SKIP,
+                            null,
+                            "锁屏后仅上传一次：已暂停自动采集，解锁后恢复"
+                        )
+                        // 锁屏期间只记录首次暂停，后续触发继续静默跳过，等待亮屏或解锁恢复
+                        return@launch
+                    }
+                    LockGateDecision.SKIP -> return@launch
+                    LockGateDecision.PROCEED -> Unit
                 }
                 val trigger = if (isScreenLocked(context)) "schedule_lock" else "schedule_bg"
                 val result = runCatching { AppGraph.uploadManager.runUpload(trigger) }

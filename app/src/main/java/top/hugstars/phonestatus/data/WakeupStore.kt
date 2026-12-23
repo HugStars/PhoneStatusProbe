@@ -16,13 +16,14 @@ object WakeupType {
     const val BOOT = "boot"
     const val UPDATE = "update"
     const val UNLOCK = "unlock"
+    const val LOCK_SKIP = "lock_skip"
 }
 
 /**
  * 单条后台唤醒记录
  * @property id 唯一递增编号
  * @property timestamp 发生时间戳
- * @property type 事件类型：alarm / boot / update / unlock
+ * @property type 事件类型：alarm / boot / update / unlock / lock_skip
  * @property success 定时采集结果，恢复类事件为 null
  * @property message 结果说明
  */
@@ -76,7 +77,7 @@ class WakeupStore(context: Context) {
 
     /**
      * 记录一次后台唤醒或恢复事件并持久化
-     * @param type 事件类型：alarm / boot / update / unlock
+     * @param type 事件类型：alarm / boot / update / unlock / lock_skip
      * @param success 定时采集是否成功；恢复类事件传 null
      * @param message 结果说明
      */

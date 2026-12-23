@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
@@ -275,10 +276,10 @@ private fun WakeupRecordRow(record: WakeupRecord, isFirst: Boolean, isLast: Bool
         false -> colors.dangerText
         null -> colors.accentText
     }
-    val icon = if (record.success == false) {
-        Icons.Outlined.ErrorOutline
-    } else {
-        Icons.Outlined.CheckCircle
+    val icon = when {
+        record.success == false -> Icons.Outlined.ErrorOutline
+        record.type == WakeupType.LOCK_SKIP -> Icons.Outlined.Bedtime
+        else -> Icons.Outlined.CheckCircle
     }
     Row(
         modifier = Modifier
@@ -315,7 +316,7 @@ private fun WakeupRecordRow(record: WakeupRecord, isFirst: Boolean, isLast: Bool
                 )
                 Spacer(Modifier.width(6.dp))
                 StatusPill(
-                    text = wakeupStatusLabel(record.success),
+                    text = wakeupStatusLabel(record),
                     color = tone,
                     showDot = false
                 )
@@ -343,16 +344,18 @@ private fun wakeupTypeLabel(type: String): String = when (type) {
     WakeupType.BOOT -> "开机恢复"
     WakeupType.UPDATE -> "更新恢复"
     WakeupType.UNLOCK -> "解锁恢复"
+    WakeupType.LOCK_SKIP -> "锁屏暂停"
     else -> "后台事件"
 }
 
 /**
- * 将唤醒结果转换为显示文案
- * @param success 结果状态
+ * 将唤醒记录结果转换为显示文案
+ * @param record 唤醒记录
  * @returns 中文文案
  */
-private fun wakeupStatusLabel(success: Boolean?): String = when (success) {
-    true -> "成功"
-    false -> "失败"
-    null -> "已恢复"
+private fun wakeupStatusLabel(record: WakeupRecord): String = when {
+    record.type == WakeupType.LOCK_SKIP -> "已暂停"
+    record.success == true -> "成功"
+    record.success == false -> "失败"
+    else -> "已恢复"
 }
