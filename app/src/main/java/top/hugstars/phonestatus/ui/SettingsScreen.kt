@@ -133,6 +133,8 @@ fun SettingsScreen(
                     onLockScreenUploadOnceChange = onLockScreenUploadOnceChange,
                     onOpenQuietHours = onOpenQuietHours,
                     onOpenAutoStartSettings = onOpenAutoStartSettings,
+                    autoStartSupported = permissions.autoStartSupported,
+                    autoStartEnabled = permissions.autoStartEnabled,
                     onRequestHideLauncherConfirm = { confirmHideLauncherIcon = true }
                 )
             }
@@ -314,6 +316,8 @@ private fun RunSettingsCard(
     onLockScreenUploadOnceChange: (Boolean) -> Unit,
     onOpenQuietHours: () -> Unit,
     onOpenAutoStartSettings: () -> Unit,
+    autoStartSupported: Boolean,
+    autoStartEnabled: Boolean,
     onRequestHideLauncherConfirm: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -371,13 +375,17 @@ private fun RunSettingsCard(
             onAction = onAddQuickTile
         )
         WashDivider()
-        SettingActionRow(
+        SettingSwitchRow(
             icon = Icons.Outlined.Autorenew,
             tint = colors.accentText,
             title = "自启动",
-            detail = "允许系统在后台唤醒定时采集（部分系统需手动开启）",
-            actionLabel = "去设置",
-            onAction = onOpenAutoStartSettings
+            detail = when {
+                !autoStartSupported -> "当前系统无法自动检测，点击打开系统设置"
+                autoStartEnabled -> "已允许系统后台唤醒定时采集"
+                else -> "未开启，点击前往自启动管理开启"
+            },
+            checked = autoStartEnabled,
+            onCheckedChange = { onOpenAutoStartSettings() }
         )
     }
 }

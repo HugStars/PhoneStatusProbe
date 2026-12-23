@@ -2,11 +2,13 @@ package top.hugstars.phonestatus.collect
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import rikka.shizuku.Shizuku
@@ -15,6 +17,8 @@ import rikka.shizuku.Shizuku
  * 当前权限与系统能力快照
  * @property shizukuRunning Shizuku 服务是否正在运行
  * @property shizukuPermission 是否已获得 Shizuku 授权
+ * @property autoStartEnabled 是否允许自启动（MIUI 私有 AppOps）
+ * @property autoStartSupported 当前系统是否支持检测自启动状态
  */
 data class PermissionState(
     val preciseLocation: Boolean = false,
@@ -25,7 +29,9 @@ data class PermissionState(
     val shizukuRunning: Boolean = false,
     val shizukuPermission: Boolean = false,
     val exactAlarm: Boolean = false,
-    val ignoreBatteryOptimization: Boolean = false
+    val ignoreBatteryOptimization: Boolean = false,
+    val autoStartEnabled: Boolean = false,
+    val autoStartSupported: Boolean = false
 )
 
 /**
@@ -113,6 +119,40 @@ object Permissions {
     }
 
     /**
+     * 读取 MIUI / 澎湃系统自启动权限状态
+     * @param context 应用上下文
+     * @returns true 允许、false 拒绝、null 当前系统不支持或读取失败
+     */
+    fun autoStartState(context: Context): Boolean? {
+        val manufacturer = Build.MANUFACTURER ?: ""
+        val brand = Build.BRAND ?: ""
+        val isMiui = manufacturer.equals("Xiaomi", ignoreCase = true) ||
+            brand.equals("Xiaomi", ignoreCase = true) ||
+            brand.equals("Redmi", ignoreCase = true)
+        if (!isMiui) return null
+        val appOps = context.getSystemService(AppOpsManager::class.java) ?: return null
+        return runCatching {
+            val method = AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            )
+            val mode = method.invoke(
+                appOps,
+                OP_AUTO_START,
+                Process.myUid(),
+                context.packageName
+            ) as Int
+            when (mode) {
+                AppOpsManager.MODE_ALLOWED -> true
+                AppOpsManager.MODE_ERRORED -> null
+                else -> false
+            }
+        }.getOrNull()
+    }
+
+    /**
      * Shizuku 服务是否正在运行
      * @returns 服务是否可用
      */
@@ -140,6 +180,7 @@ object Permissions {
         val shizukuPermission = shizukuRunning && runCatching {
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
+        val autoStart = autoStartState(context)
         return PermissionState(
             preciseLocation = hasPreciseLocation(context),
             backgroundLocation = hasBackgroundLocation(context),
@@ -149,7 +190,11 @@ object Permissions {
             shizukuRunning = shizukuRunning,
             shizukuPermission = shizukuPermission,
             exactAlarm = canScheduleExactAlarms(context),
-            ignoreBatteryOptimization = isIgnoringBatteryOptimizations(context)
+            ignoreBatteryOptimization = isIgnoringBatteryOptimizations(context),
+            autoStartEnabled = autoStart == true,
+            autoStartSupported = autoStart != null
         )
     }
+
+    private const val OP_AUTO_START = 10008
 }

@@ -21,13 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,10 +38,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import top.hugstars.phonestatus.config.ChineseWorkCalendar
 import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.config.QuietConfig
@@ -408,6 +417,29 @@ private fun TimeDropdown(
     val colors = LocalAppColors.current
     var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
+    val density = LocalDensity.current
+    val popupPositionProvider = remember(density) {
+        val gap = with(density) { 4.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val x = anchorBounds.left.coerceAtMost(
+                    (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                ).coerceAtLeast(0)
+                val below = anchorBounds.bottom + gap
+                val y = if (below + popupContentSize.height <= windowSize.height) {
+                    below
+                } else {
+                    (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)
+                }
+                return IntOffset(x, y)
+            }
+        }
+    }
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
@@ -416,7 +448,7 @@ private fun TimeDropdown(
                 .clip(shape)
                 .background(colors.field)
                 .border(1.dp, colors.line, shape)
-                .clickable { expanded = true }
+                .clickable { expanded = !expanded }
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -438,39 +470,64 @@ private fun TimeDropdown(
                 modifier = Modifier.size(16.dp)
             )
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier
-                .width(80.dp)
-                .heightIn(max = 250.dp)
-        ) {
-            options.forEach { option ->
-                val selected = option == value
-                Box(
+        if (expanded) {
+            Popup(
+                popupPositionProvider = popupPositionProvider,
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                val listState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = (options.indexOf(value) - 2).coerceAtLeast(0)
+                )
+                val popupShape = RoundedCornerShape(14.dp)
+                LazyColumn(
+                    state = listState,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) colors.highlight else Color.Transparent)
-                        .clickable {
-                            onSelect(option)
-                            expanded = false
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .width(92.dp)
+                        .heightIn(max = 250.dp)
+                        .shadow(6.dp, popupShape, clip = false)
+                        .clip(popupShape)
+                        .background(colors.dialog)
+                        .border(1.dp, colors.line, popupShape)
+                        .padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = String.format(Locale.US, "%02d", option),
-                        color = if (selected) colors.onHighlight else colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Normal
+                    items(options) { option ->
+                        val selected = option == value
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) colors.highlight else Color.Transparent)
+                                .clickable {
+                                    onSelect(option)
+                                    expanded = false
+                                }
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "%02d", option),
+                                color = if (selected) colors.onHighlight else colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    tint = colors.onHighlight,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
-                    )
+                    }
                 }
             }
         }
