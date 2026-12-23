@@ -154,7 +154,12 @@ fun WashTopBar(
             .statusBarsPadding()
             .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             if (onBack != null) {
                 WashIconButton(
                     icon = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -221,7 +226,8 @@ fun WashPageScaffold(
     val headerHeight = if (headerHeightPx > 0) {
         with(density) { headerHeightPx.toDp() }
     } else {
-        statusTop + if (subtitle.isNullOrBlank()) 54.dp else 72.dp
+        // 标题栏内容区固定 44dp + 上下各 9dp 内边距，与所有页面保持同一高度
+        statusTop + 62.dp
     }
     Box(Modifier.fillMaxSize()) {
         WashBlurLayer(state = LocalWashBackdrop.current, modifier = Modifier.fillMaxSize()) {
