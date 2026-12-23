@@ -444,7 +444,7 @@ private fun TimeDropdown(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
+                .height(34.dp)
                 .clip(shape)
                 .background(colors.field)
                 .border(1.dp, colors.line, shape)
@@ -455,7 +455,7 @@ private fun TimeDropdown(
             Text(
                 text = String.format(Locale.US, "%02d", value),
                 color = colors.textPrimary,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
@@ -467,7 +467,7 @@ private fun TimeDropdown(
                 },
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
         if (expanded) {
@@ -479,26 +479,32 @@ private fun TimeDropdown(
                 val listState = rememberLazyListState(
                     initialFirstVisibleItemIndex = (options.indexOf(value) - 2).coerceAtLeast(0)
                 )
-                val popupShape = RoundedCornerShape(14.dp)
+                val popupShape = RoundedCornerShape(12.dp)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
-                        .width(92.dp)
-                        .heightIn(max = 250.dp)
-                        .shadow(6.dp, popupShape, clip = false)
+                        .width(84.dp)
+                        .heightIn(max = 220.dp)
+                        .shadow(
+                            elevation = 3.dp,
+                            shape = popupShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.08f),
+                            spotColor = Color.Black.copy(alpha = 0.16f)
+                        )
                         .clip(popupShape)
                         .background(colors.dialog)
                         .border(1.dp, colors.line, popupShape)
-                        .padding(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                        .padding(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     items(options) { option ->
                         val selected = option == value
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(7.dp))
                                 .background(if (selected) colors.highlight else Color.Transparent)
                                 .clickable {
                                     onSelect(option)
@@ -510,7 +516,7 @@ private fun TimeDropdown(
                             Text(
                                 text = String.format(Locale.US, "%02d", option),
                                 color = if (selected) colors.onHighlight else colors.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = if (selected) {
                                     FontWeight.SemiBold
                                 } else {
@@ -523,7 +529,7 @@ private fun TimeDropdown(
                                     imageVector = Icons.Outlined.Check,
                                     contentDescription = null,
                                     tint = colors.onHighlight,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
