@@ -19,7 +19,7 @@
   - 位置信息（最近一次已知位置，低功耗）
   - 音量、铃声模式、震动、勿扰
   - 耳机名称与电量（系统暴露时）
-  - 媒体播放（标题、歌手、专辑、播放 / 暂停）
+  - 媒体播放（标题、歌手、专辑、播放 / 暂停、音频 / 视频类型；媒体标题被蓝牙歌词替换时回退使用通知标题或 DisplayTitle）
   - 手表电量（读取本机小米运动健康 Provider）
   - 心率（读取本机 Health Connect 最新记录）
 - **上传接口可配置**：完整 URL 可改，适配任意自建服务
@@ -59,7 +59,7 @@
 | 位置信息 | 经纬度、精度、来源、时间 | LocationManager 最近已知位置 | 精确/粗略定位；后台定时需 `ACCESS_BACKGROUND_LOCATION` |
 | 音量与勿扰 | 各音频流音量、静音、铃声模式、震动、勿扰 | AudioManager / Settings | 无 |
 | 耳机状态 | 已连接耳机名称、电量（系统支持时） | BluetoothManager（含已配对设备回退检测） | `BLUETOOTH_CONNECT` |
-| 媒体播放 | 歌名、歌手、专辑、播放/暂停、应用包名 | MediaSessionManager | 通知使用权（`NotificationListenerService`） |
+| 媒体播放 | 标题、歌手、专辑、播放 / 暂停、应用包名、`audio` / `video` 类型 | MediaSessionManager + NotificationListenerService | 通知使用权（`NotificationListenerService`） |
 | 手表电量 | 设备名、电量 | 本机小米运动健康 `content://com.mi.health.provider.device/status` | 无（需安装并登录小米运动健康） |
 | 心率 | 最新心率、时间（默认回溯近 30 天；授予历史权限后可回溯 1 年；无普通心率记录时回退静息心率） | Android Health Connect | `READ_HEART_RATE`、`READ_RESTING_HEART_RATE`、`READ_HEALTH_DATA_IN_BACKGROUND`（后台定时采集必需）、`READ_HEALTH_DATA_HISTORY` |
 
@@ -128,6 +128,7 @@
     "album": "示例专辑",
     "playing": true,
     "state": "playing",
+    "type": "audio",
     "package": "com.example.music"
   },
   "watch": {
@@ -144,7 +145,7 @@
 说明：
 
 - `phone` 下各子字段仅在对应采集项开启且采集成功时出现；如果四项手机类采集全部关闭，则不会上传 `phone` 字段。
-- 与 HugStars Worker 的 `/api/status_callback` 配合时，`source=phone`、`earphone`、`media`、`phone`、`watch`、`heart_rate` 与 `/api/my_status` 的键设计保持一致；服务端需将 `phone` / `watch` / `heart_rate` 写入 `HS_PhoneStatus` / `HS_WatchStatus` / `HS_HeartRate`。
+- 与 HugStars Worker 的 `/api/status_callback` 配合时，Worker 会将 `phone` 写入 `HS_PhoneStatus`、`watch` 写入 `HS_WatchStatus`、`heart_rate` 写入 `HS_HeartRate`，并保留媒体的 `type` 字段，由 `/api/my_status` 统一返回。
 
 ## 后台运行说明
 
@@ -156,6 +157,8 @@
 - 心率采集需要在权限中心重新授权一次，以同时授予 Health Connect 的**后台读取**权限，否则后台定时上传时读取会失败。
 - 心率数据依赖 Health Connect 中真实存在的记录；如果预览提示「暂无心率记录」，说明小米运动健康没有把心率同步进 Health Connect（中国大陆区域的小米运动健康可能默认关闭 Health Connect 同步）。
 - 开启「锁屏后仅上传一次」后，息屏期间第一次定时触发会正常采集上传，之后同一息屏阶段的定时触发只跳过上传并等待亮屏；亮屏后下一次定时触发恢复正常上传。手动上传不受此开关限制。
+- 媒体 `type` 通过常见视频应用包名及元数据键推断：常见视频应用标记为 `video`，其余及未知应用默认 `audio`。
+- 定时上传在锁屏 / Doze 下首次请求超时会等待 1.5 秒重试一次，并在执行期间持有最长 60 秒的短时唤醒锁；仍需在系统设置中允许自启动并关闭电池优化，否则系统可能限制后台网络。
 
 ## 隐藏桌面图标
 

@@ -60,6 +60,32 @@ object StatusCollector {
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private const val HEART_RATE_LOOKBACK_DAYS = 29L
     private const val HEART_RATE_HISTORY_DAYS = 365L
+    private const val MEDIA_FALLBACK_TEXT_LIMIT = 40
+
+    /** 常见视频应用包名前缀，用于区分视频与音频播放 */
+    private val VIDEO_PACKAGE_PREFIXES = listOf(
+        "tv.danmaku.bili",
+        "com.bilibili",
+        "com.ss.android.ugc.aweme",
+        "com.ss.android.ugc.live",
+        "com.zhiliaoapp.musically",
+        "com.smile.gifmaker",
+        "com.kuaishou",
+        "com.tencent.qqlive",
+        "com.qiyi.video",
+        "com.iqiyi",
+        "com.youku.phone",
+        "com.hunantv.imgo",
+        "com.google.android.youtube",
+        "com.netflix.mediaclient",
+        "air.tv.douyu.android",
+        "com.huya.huyu",
+        "com.tencent.weishi",
+        "com.miui.video",
+        "com.sohu.sohuvideo",
+        "com.cmcc.cmvideo",
+        "com.wondertek.mobilevideo3"
+    )
 
     /**
      * 仅采集配置中开启的项目
@@ -505,10 +531,11 @@ object StatusCollector {
         payload.put("media", value)
         val artist = value.optString("artist")
         val state = if (value.optBoolean("playing")) "播放中" else "已暂停"
+        val typeLabel = if (value.optString("type") == "video") "视频" else "音频"
         previews[CollectItem.MEDIA] = buildString {
             append(value.optString("title"))
             if (artist.isNotBlank()) append(" - ").append(artist)
-            append(" · ").append(state)
+            append(" · ").append(typeLabel).append(" · ").append(state)
         }
     }
 
@@ -536,12 +563,26 @@ object StatusCollector {
 
     private fun parseMedia(controller: MediaController): MediaCandidate? {
         val metadata = controller.metadata ?: return null
-        val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
-        if (title.isEmpty()) return null
+        val rawTitle = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
         val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: ""
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        val displayTitle = metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?.trim()
+            .orEmpty()
+        val notification = MediaNotificationCache.get(controller.packageName)
+        val notificationTitle = notification?.title?.trim().orEmpty()
+        val title = resolveMediaTitle(
+            rawTitle = rawTitle,
+            displayTitle = displayTitle,
+            notificationTitle = notificationTitle
+        )
+        if (title.isEmpty()) return null
+        val resolvedArtist = artist.trim().ifBlank {
+            notification?.text?.takeIf { it.length <= MEDIA_FALLBACK_TEXT_LIMIT }?.trim().orEmpty()
+        }
+        val mediaType = classifyMediaType(controller.packageName, metadata)
         val state = controller.playbackState?.state ?: PlaybackState.STATE_NONE
         val playing = state == PlaybackState.STATE_PLAYING
         val stateName = when (state) {
@@ -553,13 +594,49 @@ object StatusCollector {
         }
         val json = JSONObject().apply {
             put("title", title)
-            put("artist", artist)
+            put("artist", resolvedArtist)
             put("album", album)
             put("playing", playing)
             put("state", stateName)
+            put("type", mediaType)
             put("package", controller.packageName)
         }
         return MediaCandidate(playing, state, json)
+    }
+
+    /**
+     * 选择最可信的媒体标题：优先 DisplayTitle 与通知标题，回退到 MediaSession 原始标题
+     * @param rawTitle MediaSession 标题
+     * @param displayTitle MediaSession 展示标题
+     * @param notificationTitle 媒体通知标题
+     * @returns 最终标题
+     */
+    private fun resolveMediaTitle(
+        rawTitle: String,
+        displayTitle: String,
+        notificationTitle: String
+    ): String {
+        if (displayTitle.isNotBlank() && displayTitle != rawTitle) return displayTitle
+        if (notificationTitle.isNotBlank() && notificationTitle != rawTitle) {
+            return notificationTitle
+        }
+        if (displayTitle.isNotBlank()) return displayTitle
+        if (rawTitle.isNotBlank()) return rawTitle
+        return notificationTitle
+    }
+
+    /**
+     * 根据包名与元数据推断音频或视频
+     * @param packageName 应用包名
+     * @param metadata 媒体元数据
+     * @returns audio 或 video
+     */
+    private fun classifyMediaType(packageName: String, metadata: MediaMetadata): String {
+        val pkg = packageName.lowercase()
+        if (VIDEO_PACKAGE_PREFIXES.any { pkg.startsWith(it) }) return "video"
+        val keys = metadata.keySet()
+        if (keys.any { it.contains("video", ignoreCase = true) }) return "video"
+        return "audio"
     }
 
     /**

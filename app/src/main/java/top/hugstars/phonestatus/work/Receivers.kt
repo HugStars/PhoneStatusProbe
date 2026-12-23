@@ -3,6 +3,7 @@ package top.hugstars.phonestatus.work
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,14 @@ class CollectAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pendingResult = goAsync()
         AppGraph.init(context)
+        val wakeLock = runCatching {
+            context.getSystemService(PowerManager::class.java)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhoneStatusProbe:upload")
+                ?.apply {
+                    setReferenceCounted(false)
+                    acquire(60_000L)
+                }
+        }.getOrNull()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val config = AppGraph.configStore.state.value
@@ -33,6 +42,7 @@ class CollectAlarmReceiver : BroadcastReceiver() {
             } catch (_: Throwable) {
                 // 单次异常不阻止下一次调度
             } finally {
+                runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 ScheduleManager.reschedule(context, AppGraph.configStore.state.value)
                 pendingResult.finish()
             }

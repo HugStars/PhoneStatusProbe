@@ -2,6 +2,7 @@ package top.hugstars.phonestatus
 
 import android.content.Context
 import android.os.SystemClock
+import kotlinx.coroutines.delay
 import top.hugstars.phonestatus.collect.CollectSnapshot
 import top.hugstars.phonestatus.collect.StatusCollector
 import top.hugstars.phonestatus.net.StatusUploader
@@ -73,7 +74,12 @@ class StatusUploadManager(private val context: Context) {
             return UploadOutcome(false, null, message, duration, snapshot)
         }
 
-        val http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
+        var http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
+        if (!http.success && http.isTimeout && trigger == "schedule") {
+            // 锁屏 / Doze 下首次网络连接可能较慢，定时上传超时后短暂等待重试一次
+            delay(1500L)
+            http = StatusUploader.upload(config.endpointUrl, payloadText, config.timeoutSeconds)
+        }
         val message = buildString {
             append(http.message)
             if (snapshot.issues.isNotEmpty()) {

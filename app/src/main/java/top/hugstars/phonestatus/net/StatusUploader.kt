@@ -5,18 +5,21 @@ import top.hugstars.phonestatus.collect.StatusCollector
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
 /**
  * 一次 HTTP 上传的结果
+ * @property isTimeout 是否因请求超时失败
  */
 data class UploadHttpResult(
     val success: Boolean,
     val httpCode: Int?,
     val response: String,
     val message: String,
-    val durationMs: Long
+    val durationMs: Long,
+    val isTimeout: Boolean = false
 )
 
 /**
@@ -83,12 +86,17 @@ object StatusUploader {
             )
         } catch (e: Exception) {
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            val isTimeout = e is SocketTimeoutException ||
+                e.cause is SocketTimeoutException ||
+                reason.contains("timeout", ignoreCase = true) ||
+                reason.contains("timed out", ignoreCase = true)
             UploadHttpResult(
                 success = false,
                 httpCode = null,
                 response = "",
                 message = "请求失败：$reason",
-                durationMs = SystemClock.elapsedRealtime() - started
+                durationMs = SystemClock.elapsedRealtime() - started,
+                isTimeout = isTimeout
             )
         } finally {
             connection?.disconnect()

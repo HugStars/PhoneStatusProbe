@@ -132,7 +132,12 @@ fun WashBlurLayer(
                 scope.drawContent()
             }
             contentNode.endRecording()
+            val contentSave = targetCanvas.save()
+            for (region in activeRegions) {
+                targetCanvas.clipOutPath(region.path)
+            }
             targetCanvas.drawRenderNode(contentNode)
+            targetCanvas.restoreToCount(contentSave)
 
             val blurRadius = 16.dp.toPx()
             val pad = blurRadius * 2f
