@@ -56,13 +56,6 @@ private val THIRD_PARTY_COMPONENTS = listOf(
         url = "https://github.com/JetBrains/kotlin"
     ),
     ThirdPartyComponent(
-        name = "Shizuku API & Provider",
-        owner = "RikkaW",
-        license = "MIT",
-        purpose = "以 shell 身份读取本地心率",
-        url = "https://github.com/RikkaApps/Shizuku-API"
-    ),
-    ThirdPartyComponent(
         name = "Material Icons",
         owner = "Google",
         license = "Apache-2.0",
@@ -81,7 +74,6 @@ fun LicenseScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit) {
     val context = LocalContext.current
     val appLicense = remember { readAssetText(context, "licenses/mitnc-1.0.txt") }
     val apacheLicense = remember { readAssetText(context, "licenses/apache-2.0.txt") }
-    val mitLicense = remember { readAssetText(context, "licenses/mit.txt") }
     BackHandler(onBack = onBack)
     WashPageScaffold(
         title = "开源许可证",
@@ -111,12 +103,6 @@ fun LicenseScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit) {
                 LicenseTextCard(
                     title = "Apache License 2.0",
                     text = apacheLicense
-                )
-            }
-            item {
-                LicenseTextCard(
-                    title = "MIT License",
-                    text = mitLicense
                 )
             }
         }

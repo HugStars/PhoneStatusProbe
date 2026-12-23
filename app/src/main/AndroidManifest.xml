@@ -61,15 +61,6 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Shizuku 初始化入口，用于读取小米运动健康本地心率 -->
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-
         <service
             android:name=".collect.MediaNotificationListener"
             android:exported="true"

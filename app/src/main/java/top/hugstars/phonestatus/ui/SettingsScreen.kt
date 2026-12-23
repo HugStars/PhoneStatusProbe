@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Notifications
@@ -92,7 +91,6 @@ fun SettingsScreen(
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
-    onRequestShizuku: () -> Unit,
     onOpenBackgroundLocationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onRequestIgnoreBatteryOptimization: () -> Unit
@@ -148,7 +146,6 @@ fun SettingsScreen(
                     onRequestPhonePermission = onRequestPhonePermission,
                     onRequestBluetoothPermission = onRequestBluetoothPermission,
                     onOpenNotificationAccess = onOpenNotificationAccess,
-                    onRequestShizuku = onRequestShizuku,
                     onOpenBackgroundLocationSettings = onOpenBackgroundLocationSettings,
                     onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                     onRequestIgnoreBatteryOptimization = onRequestIgnoreBatteryOptimization
@@ -483,7 +480,6 @@ private fun PermissionsCard(
     onRequestPhonePermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
-    onRequestShizuku: () -> Unit,
     onOpenBackgroundLocationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onRequestIgnoreBatteryOptimization: () -> Unit
@@ -491,7 +487,7 @@ private fun PermissionsCard(
     val requesters = remember {
         listOf(
             "precise_location", "background_location", "phone", "bluetooth",
-            "notification", "shizuku", "exact_alarm", "battery_optimization"
+            "notification", "exact_alarm", "battery_optimization"
         ).associateWith { BringIntoViewRequester() }
     }
     LaunchedEffect(focusPermission) {
@@ -557,21 +553,6 @@ private fun PermissionsCard(
             actionLabel = "去开启",
             onAction = onOpenNotificationAccess,
             modifier = Modifier.bringIntoViewRequester(requesters.getValue("notification"))
-        )
-        WashDivider()
-        PermissionRow(
-            icon = Icons.Outlined.FavoriteBorder,
-            title = "Shizuku 授权",
-            detail = when {
-                !permissions.shizukuRunning -> "请先启动 Shizuku"
-                !permissions.shizukuPermission -> "授权后读取小米运动健康心率"
-                else -> "读取小米运动健康本地心率"
-            },
-            granted = permissions.shizukuPermission,
-            actionLabel = if (permissions.shizukuRunning) "授权" else "未运行",
-            actionEnabled = permissions.shizukuRunning,
-            onAction = onRequestShizuku,
-            modifier = Modifier.bringIntoViewRequester(requesters.getValue("shizuku"))
         )
         WashDivider()
         PermissionRow(
@@ -772,12 +753,12 @@ private fun AboutCard(
         )
         KeyValueRow(
             "数据来源",
-            "手机系统 API、本机小米运动健康 Provider（Shizuku）",
+            "手机系统 API、本机小米运动健康 Provider",
             horizontalPadding = 18.dp
         )
         KeyValueRow(
             "采集项",
-            "手机电量、网络状态、位置信息、音量与勿扰、耳机状态、媒体播放、手表电量、心率（仅开启项）",
+            "手机电量、网络状态、位置信息、音量与勿扰、耳机状态、媒体播放、手表电量（仅开启项）",
             horizontalPadding = 18.dp
         )
         KeyValueRow(

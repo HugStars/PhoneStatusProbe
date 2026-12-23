@@ -13,8 +13,7 @@ enum class CollectItem(val key: String, val title: String, val description: Stri
     AUDIO("audio", "音量与勿扰", "音量、铃声模式、震动与勿扰"),
     EARPHONE("earphone", "耳机状态", "已连接耳机名称与电量"),
     MEDIA("media", "媒体播放", "当前歌曲、歌手与暂停状态"),
-    WATCH("watch", "手表电量", "从本机小米运动健康读取"),
-    HEART_RATE("heart_rate", "心率", "经 Shizuku 读取本机小米运动健康")
+    WATCH("watch", "手表电量", "从本机小米运动健康读取")
 }
 
 /**

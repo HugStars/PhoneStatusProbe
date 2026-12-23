@@ -5,7 +5,6 @@ import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -50,7 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import rikka.shizuku.Shizuku
 import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.collect.Permissions
 import top.hugstars.phonestatus.config.AppConfig
@@ -78,24 +76,8 @@ class MainActivity : ComponentActivity() {
     private val vm: StatusViewModel by viewModels()
     private var pendingEnableItem: CollectItem? = null
 
-    private val shizukuPermissionListener = object : Shizuku.OnRequestPermissionResultListener {
-        override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
-            if (requestCode != SHIZUKU_PERMISSION_REQUEST_CODE) return
-            val granted = grantResult == PackageManager.PERMISSION_GRANTED
-            vm.showMessage(if (granted) "Shizuku 权限已授予" else "Shizuku 权限被拒绝")
-            if (granted) {
-                autoEnablePendingItem()
-            } else if (pendingEnableItem == CollectItem.HEART_RATE) {
-                pendingEnableItem = null
-            }
-            vm.refreshSystemState()
-            vm.refreshPreview()
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
@@ -275,16 +257,6 @@ class MainActivity : ComponentActivity() {
                 }
                 Unit
             }
-            val openShizukuManager = {
-                val intent = context.packageManager
-                    .getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                if (intent != null) {
-                    openBrowserSettings(intent, "请在 Shizuku 管理器中为本应用授权")
-                } else {
-                    vm.showMessage("未找到 Shizuku 管理器")
-                }
-                Unit
-            }
             val runtimeLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
             ) {
@@ -323,35 +295,6 @@ class MainActivity : ComponentActivity() {
                 }
                 vm.refreshSystemState()
                 vm.refreshPreview()
-            }
-            val requestShizuku = {
-                when {
-                    !Permissions.isShizukuRunning() -> {
-                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
-                        vm.showMessage("Shizuku 服务未运行，请先启动 Shizuku")
-                    }
-                    Permissions.isShizukuReady() -> {
-                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
-                        vm.showMessage("Shizuku 权限已授予")
-                    }
-                    runCatching { Shizuku.isPreV11() }.getOrDefault(true) -> {
-                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
-                        vm.showMessage("Shizuku 版本过低，请升级 Shizuku")
-                    }
-                    runCatching { Shizuku.shouldShowRequestPermissionRationale() }
-                        .getOrDefault(true) -> {
-                        openShizukuManager()
-                    }
-                    else -> runCatching {
-                        Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
-                        vm.showMessage("请在 Shizuku 弹窗中允许本应用")
-                    }.onFailure {
-                        if (pendingEnableItem == CollectItem.HEART_RATE) pendingEnableItem = null
-                        val message = it.message ?: it.javaClass.simpleName
-                        vm.showMessage("请求 Shizuku 授权失败：$message")
-                    }
-                }
-                Unit
             }
             val requestLocation = {
                 runtimeLauncher.launch(
@@ -410,11 +353,6 @@ class MainActivity : ComponentActivity() {
                         pendingEnableItem = item
                         vm.showMessage("需先开启通知使用权")
                         openNotificationAccess()
-                        false
-                    }
-                    CollectItem.HEART_RATE -> if (Permissions.isShizukuReady()) true else {
-                        pendingEnableItem = item
-                        requestShizuku()
                         false
                     }
                     else -> true
@@ -541,7 +479,6 @@ class MainActivity : ComponentActivity() {
                                                 onRequestPhonePermission = requestPhone,
                                                 onRequestBluetoothPermission = requestBluetooth,
                                                 onOpenNotificationAccess = openNotificationAccess,
-                                                onRequestShizuku = requestShizuku,
                                                 onOpenBackgroundLocationSettings =
                                                     openBackgroundLocation,
                                                 onOpenExactAlarmSettings = openExactAlarm,
@@ -572,11 +509,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
-        super.onDestroy()
-    }
-
     /**
      * 判断采集项当前是否具备开启条件
      * @param item 采集项
@@ -588,7 +520,6 @@ class MainActivity : ComponentActivity() {
             Permissions.hasBackgroundLocation(this)
         CollectItem.EARPHONE -> Permissions.hasBluetoothConnect(this)
         CollectItem.MEDIA -> Permissions.hasNotificationAccess(this)
-        CollectItem.HEART_RATE -> Permissions.isShizukuReady()
         else -> true
     }
 
@@ -605,14 +536,11 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 权限在系统设置中被撤销后自动关闭对应采集项
-     * 心率仅在 Shizuku 正在运行但授权失效时关闭，服务未启动时保留配置
      */
     private fun autoDisableRevokedItems() {
         val disabled = mutableListOf<CollectItem>()
         AppGraph.configStore.state.value.enabledItems.forEach { item ->
             val revoked = when (item) {
-                CollectItem.HEART_RATE ->
-                    Permissions.isShizukuRunning() && !Permissions.isShizukuReady()
                 CollectItem.NETWORK, CollectItem.LOCATION,
                 CollectItem.EARPHONE, CollectItem.MEDIA -> !isItemReady(item)
                 else -> false
@@ -635,7 +563,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
-        const val SHIZUKU_PERMISSION_REQUEST_CODE = 101
-    }
 }

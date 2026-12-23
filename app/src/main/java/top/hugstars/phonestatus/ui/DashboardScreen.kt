@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MusicNote
@@ -439,7 +438,6 @@ fun itemIcon(item: CollectItem): ImageVector = when (item) {
     CollectItem.EARPHONE -> Icons.Outlined.Headphones
     CollectItem.MEDIA -> Icons.Outlined.MusicNote
     CollectItem.WATCH -> Icons.Outlined.Watch
-    CollectItem.HEART_RATE -> Icons.Outlined.FavoriteBorder
 }
 
 /**
@@ -458,7 +456,6 @@ fun itemTint(item: CollectItem): Color {
         CollectItem.EARPHONE -> colors.accentText
         CollectItem.MEDIA -> colors.helpText
         CollectItem.WATCH -> colors.warningText
-        CollectItem.HEART_RATE -> colors.dangerText
     }
 }
 
@@ -475,7 +472,6 @@ private fun permissionFocusKey(missing: List<String>): String? =
             "电话状态" -> "phone"
             "蓝牙连接" -> "bluetooth"
             "通知使用权" -> "notification"
-            "Shizuku 授权" -> "shizuku"
             "精确闹钟" -> "exact_alarm"
             else -> null
         }
@@ -499,9 +495,6 @@ fun missingPermissionHints(config: AppConfig, permissions: PermissionState): Lis
     }
     if (CollectItem.EARPHONE in items && !permissions.bluetoothConnect) result += "蓝牙连接"
     if (CollectItem.MEDIA in items && !permissions.mediaAccess) result += "通知使用权"
-    if (CollectItem.HEART_RATE in items && !permissions.shizukuPermission) {
-        result += "Shizuku 授权"
-    }
     if (config.autoCollectEnabled && !permissions.exactAlarm) result += "精确闹钟"
     return result
 }

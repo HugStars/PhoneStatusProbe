@@ -32,9 +32,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.hugstars.phonestatus.config.AppConfig
 import top.hugstars.phonestatus.config.CollectItem
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -57,8 +54,6 @@ data class CollectSnapshot(
  * 各采集项的统一采集器
  */
 object StatusCollector {
-    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-    private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private const val MEDIA_FALLBACK_TEXT_LIMIT = 40
     private const val LOCATION_MAX_AGE_MS = 10 * 60 * 1000L
     private const val LOCATION_FIX_TIMEOUT_MS = 3_000L
@@ -142,9 +137,6 @@ object StatusCollector {
         }
         collectSafely("手表", issues) {
             collectWatch(context, activeConfig, payload, previews, issues)
-        }
-        collectSafely("心率", issues) {
-            collectHeartRate(context, activeConfig, payload, previews, issues)
         }
         config.enabledItems.forEach { item ->
             if (previews[item].isNullOrBlank()) previews[item] = "暂无数据"
@@ -945,63 +937,5 @@ object StatusCollector {
             })
         }
         return JsonOutcome(true, null)
-    }
-
-    /**
-     * 格式化心率预览文案
-     * @param bpm 心率值
-     * @param timeMs 记录时间（毫秒）
-     * @returns 例如「90 bpm · 08:50」
-     */
-    private fun formatHeartRatePreview(bpm: Number, timeMs: Long): String {
-        val instant = Instant.ofEpochMilli(timeMs)
-        val ageMs = (System.currentTimeMillis() - timeMs).coerceAtLeast(0L)
-        val timeText = if (ageMs > 24L * 60L * 60L * 1000L) {
-            dateTimeFormatter.withZone(ZoneId.systemDefault()).format(instant)
-        } else {
-            timeFormatter.withZone(ZoneId.systemDefault()).format(instant)
-        }
-        return "$bpm bpm · $timeText"
-    }
-
-    /**
-     * 检查 Shizuku 心率读取的前置条件
-     * @returns 不可用时的预览文案与采集提示，可用时返回 null
-     */
-    private fun shizukuIssue(): Pair<String, String>? = when {
-        !Permissions.isShizukuRunning() -> "Shizuku 未运行" to "心率：Shizuku 服务未运行"
-        !Permissions.isShizukuReady() -> "Shizuku 未授权" to "心率：未授权 Shizuku 权限"
-        else -> null
-    }
-
-    /**
-     * 通过 Shizuku 读取小米运动健康本地 Provider 的最新心率
-     */
-    private suspend fun collectHeartRate(
-        context: Context,
-        config: AppConfig,
-        payload: JSONObject,
-        previews: MutableMap<CollectItem, String>,
-        issues: MutableList<String>
-    ) {
-        if (CollectItem.HEART_RATE !in config.enabledItems) return
-        shizukuIssue()?.let { (preview, issue) ->
-            payload.put("heart_rate", JSONObject.NULL)
-            previews[CollectItem.HEART_RATE] = preview
-            issues += issue
-            return
-        }
-        val local = ShizukuHeartRate.queryLatest(context)
-        if (local == null) {
-            payload.put("heart_rate", JSONObject.NULL)
-            previews[CollectItem.HEART_RATE] = "暂无心率数据"
-            issues += "心率：未能从小米运动健康读取到心率"
-            return
-        }
-        payload.put("heart_rate", local)
-        previews[CollectItem.HEART_RATE] = formatHeartRatePreview(
-            local.optInt("bpm"),
-            local.optLong("time")
-        )
     }
 }

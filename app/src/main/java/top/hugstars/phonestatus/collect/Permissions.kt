@@ -11,12 +11,9 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import rikka.shizuku.Shizuku
 
 /**
  * 当前权限与系统能力快照
- * @property shizukuRunning Shizuku 服务是否正在运行
- * @property shizukuPermission 是否已获得 Shizuku 授权
  * @property autoStartEnabled 是否允许自启动（MIUI 私有 AppOps）
  * @property autoStartSupported 当前系统是否支持检测自启动状态
  */
@@ -26,8 +23,6 @@ data class PermissionState(
     val phoneState: Boolean = false,
     val bluetoothConnect: Boolean = false,
     val mediaAccess: Boolean = false,
-    val shizukuRunning: Boolean = false,
-    val shizukuPermission: Boolean = false,
     val exactAlarm: Boolean = false,
     val ignoreBatteryOptimization: Boolean = false,
     val autoStartEnabled: Boolean = false,
@@ -153,33 +148,11 @@ object Permissions {
     }
 
     /**
-     * Shizuku 服务是否正在运行
-     * @returns 服务是否可用
-     */
-    fun isShizukuRunning(): Boolean =
-        runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-
-    /**
-     * Shizuku 服务是否正在运行且已授权
-     * @returns 是否可用
-     */
-    fun isShizukuReady(): Boolean {
-        if (!isShizukuRunning()) return false
-        return runCatching {
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
-    }
-
-    /**
      * 汇总当前所有权限与系统状态
      * @param context 应用上下文
      * @returns 权限快照
      */
     suspend fun snapshot(context: Context): PermissionState {
-        val shizukuRunning = isShizukuRunning()
-        val shizukuPermission = shizukuRunning && runCatching {
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
         val autoStart = autoStartState(context)
         return PermissionState(
             preciseLocation = hasPreciseLocation(context),
@@ -187,8 +160,6 @@ object Permissions {
             phoneState = hasPhoneState(context),
             bluetoothConnect = hasBluetoothConnect(context),
             mediaAccess = hasNotificationAccess(context),
-            shizukuRunning = shizukuRunning,
-            shizukuPermission = shizukuPermission,
             exactAlarm = canScheduleExactAlarms(context),
             ignoreBatteryOptimization = isIgnoringBatteryOptimizations(context),
             autoStartEnabled = autoStart == true,

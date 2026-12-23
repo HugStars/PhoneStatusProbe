@@ -36,7 +36,7 @@ class PureLogicTest {
             timeoutSeconds = 0,
             endpointUrl = "  https://example.com/api  ",
             source = "  ",
-            enabledItems = setOf(CollectItem.HEART_RATE)
+            enabledItems = setOf(CollectItem.WATCH)
         ).normalized()
         assertTrue(config.intervalMinutes == 1440)
         assertTrue(config.timeoutSeconds == 1)
