@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,5 +83,65 @@ class BootReceiver : BroadcastReceiver() {
             "自动采集未开启，未安排定时任务"
         }
         AppGraph.wakeupStore.record(type, null, detail)
+    }
+}
+
+/**
+ * 解除锁屏恢复接收器：清除锁屏上传限制，并按上次上传时间重建闹钟或补做一次定时探测
+ */
+class ScreenUnlockReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_USER_PRESENT) return
+        if (!markHandled()) return
+        val pendingResult = goAsync()
+        AppGraph.init(context)
+        LockUploadGate.onUnlocked(context)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val config = AppGraph.configStore.state.value
+                if (!config.isRunning) {
+                    ScheduleManager.reschedule(context, config)
+                    return@launch
+                }
+                val now = System.currentTimeMillis()
+                val intervalMs = config.intervalMinutes * 60_000L
+                val lastAttempt = AppGraph.historyStore.state.value.stats.lastAttemptAt
+                val nextAt = if (lastAttempt > 0L) lastAttempt + intervalMs else now + intervalMs
+                if (nextAt > now) {
+                    // 按上次上传时间对齐并重建闹钟，避免旧闹钟被系统延迟后无法恢复
+                    ScheduleManager.reschedule(context, config, nextAt)
+                    return@launch
+                }
+                val result = runCatching { AppGraph.uploadManager.runUpload("schedule_unlock") }
+                val outcome = result.getOrNull()
+                val success = outcome?.success ?: false
+                val detail = outcome?.message
+                    ?: "解锁恢复异常：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                AppGraph.wakeupStore.record(WakeupType.UNLOCK, success, detail)
+                ScheduleManager.reschedule(context, AppGraph.configStore.state.value)
+            } catch (_: Throwable) {
+                // 恢复失败不阻止后续定时调度
+                ScheduleManager.reschedule(context, AppGraph.configStore.state.value)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private companion object {
+        private const val DEBOUNCE_MS = 1500L
+        private val handledLock = Any()
+        private var lastHandledAt = 0L
+
+        /** 动态与清单注册同时收到同一广播时去重，返回本次是否应处理 */
+        private fun markHandled(): Boolean = synchronized(handledLock) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastHandledAt < DEBOUNCE_MS) {
+                false
+            } else {
+                lastHandledAt = now
+                true
+            }
+        }
     }
 }

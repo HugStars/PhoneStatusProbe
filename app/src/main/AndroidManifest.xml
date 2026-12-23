@@ -85,6 +85,15 @@
             android:name=".work.CollectAlarmReceiver"
             android:exported="false" />
 
+        <!-- 解除锁屏后恢复定时上传 -->
+        <receiver
+            android:name=".work.ScreenUnlockReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".work.BootReceiver"
             android:exported="true">

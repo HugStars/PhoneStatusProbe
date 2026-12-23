@@ -1,6 +1,7 @@
 package top.hugstars.phonestatus.work
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.PowerManager
 
 /**
@@ -20,18 +21,31 @@ object LockUploadGate {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!enabled) {
-            prefs.edit().remove(KEY_LOCK_UPLOADED).apply()
+            clearUploaded(prefs)
             return false
         }
         val power = app.getSystemService(PowerManager::class.java)
-        val screenOn = power?.isInteractive == true
-        if (screenOn) {
-            prefs.edit().remove(KEY_LOCK_UPLOADED).apply()
+        if (power?.isInteractive == true) {
+            clearUploaded(prefs)
             return false
         }
         val uploaded = prefs.getBoolean(KEY_LOCK_UPLOADED, false)
         if (uploaded) return true
         prefs.edit().putBoolean(KEY_LOCK_UPLOADED, true).apply()
         return false
+    }
+
+    /**
+     * 解除锁屏后清除本阶段上传标记，恢复下一次定时上传
+     * @param context 应用上下文
+     */
+    fun onUnlocked(context: Context) {
+        val prefs = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        clearUploaded(prefs)
+    }
+
+    private fun clearUploaded(prefs: SharedPreferences) {
+        prefs.edit().remove(KEY_LOCK_UPLOADED).apply()
     }
 }

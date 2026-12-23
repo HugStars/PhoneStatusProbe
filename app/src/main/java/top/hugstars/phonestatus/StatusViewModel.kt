@@ -67,8 +67,7 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    private val _nextAlarmAt = MutableStateFlow(0L)
-    val nextAlarmAt: StateFlow<Long> = _nextAlarmAt.asStateFlow()
+    val nextAlarmAt: StateFlow<Long> = ScheduleManager.nextAlarmAtFlow
 
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
@@ -78,12 +77,14 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
 
     private var previewJob: Job? = null
     private var updateJob: Job? = null
+    private var runtimeJob: Job? = null
 
     init {
         AppGraph.init(application)
         config = configStore.state
         history = historyStore.state
         wakeup = AppGraph.wakeupStore.state
+        ScheduleManager.sync(app)
         ensureSchedule()
         refreshSystemState()
         refreshRuntimeInfo()
@@ -99,7 +100,7 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
         if (current.isRunning && (next <= now || !ScheduleManager.isScheduled(app))) {
             ScheduleManager.reschedule(app, current)
         }
-        _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
+        ScheduleManager.sync(app)
     }
 
     /**
@@ -108,17 +109,17 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshSystemState() {
         viewModelScope.launch(Dispatchers.IO) {
             _permissions.value = Permissions.snapshot(app)
-            _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
+            ScheduleManager.sync(app)
         }
     }
 
     /**
-     * 刷新内存、存储占用与下次唤醒时间
+     * 刷新内存与存储占用，覆盖式更新避免重复轮询任务叠加
      */
     fun refreshRuntimeInfo() {
-        viewModelScope.launch(Dispatchers.IO) {
+        if (runtimeJob?.isActive == true) return
+        runtimeJob = viewModelScope.launch(Dispatchers.IO) {
             _runtime.value = RuntimeInfoSampler.sample(app)
-            _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
         }
     }
 
@@ -318,7 +319,6 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
                     _previews.value = snapshot.previews
                     _previewIssues.value = snapshot.issues
                 }
-                _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
                 _messages.emit(outcome.message)
             } catch (e: CancellationException) {
                 throw e
@@ -357,6 +357,5 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun reschedule(config: AppConfig) {
         ScheduleManager.reschedule(app, config)
-        _nextAlarmAt.value = ScheduleManager.nextAlarmAt(app)
     }
 }

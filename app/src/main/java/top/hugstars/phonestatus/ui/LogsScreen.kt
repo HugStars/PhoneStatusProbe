@@ -96,6 +96,7 @@ private fun logTriggerLabel(trigger: String): String = when (trigger) {
     "manual" -> "手动上传"
     "schedule_bg" -> "后台采集"
     "schedule_lock" -> "锁屏采集"
+    "schedule_unlock" -> "解锁恢复"
     "schedule" -> "定时采集"
     else -> trigger.ifBlank { "上传记录" }
 }

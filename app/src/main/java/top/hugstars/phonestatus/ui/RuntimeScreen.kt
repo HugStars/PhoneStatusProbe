@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import top.hugstars.phonestatus.data.RuntimeSnapshot
 import top.hugstars.phonestatus.data.WakeupRecord
@@ -43,7 +44,7 @@ import top.hugstars.phonestatus.data.formatProcessUptime
  * @param runtimeFlow 运行时资源快照流（仅资源卡片订阅，避免轮询触发整页重组）
  * @param wakeup 唤醒统计与记录
  * @param nextAlarmAt 下次定时唤醒时间
- * @param onRefresh 刷新运行信息（进入页面时自动执行一次，之后由按钮手动刷新）
+ * @param onRefresh 刷新运行信息（进入页面后每秒自动刷新，也可手动刷新）
  * @param onReleaseMemory 触发内存回收
  */
 @Composable
@@ -55,7 +56,10 @@ fun RuntimeScreen(
     onReleaseMemory: () -> Unit
 ) {
     LaunchedEffect(Unit) {
-        onRefresh()
+        while (true) {
+            onRefresh()
+            delay(1000L)
+        }
     }
     WashPageScaffold(
         title = "运行信息",
@@ -124,7 +128,7 @@ private fun ResourceCard(runtime: RuntimeSnapshot, onReleaseMemory: () -> Unit) 
                 modifier = Modifier.weight(1f)
             )
             WashStat(
-                label = "Java 堆",
+                label = "Java 堆 PSS",
                 value = formatByteCount(runtime.javaHeapKb * 1024L),
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
@@ -158,7 +162,7 @@ private fun ResourceCard(runtime: RuntimeSnapshot, onReleaseMemory: () -> Unit) 
         )
         if (runtime.javaHeapMaxBytes > 0L) {
             KeyValueRow(
-                "Java 堆使用",
+                "Java 堆已用",
                 "${formatByteCount(runtime.javaHeapUsedBytes)} / ${formatByteCount(runtime.javaHeapMaxBytes)}"
             )
         }
@@ -338,6 +342,7 @@ private fun wakeupTypeLabel(type: String): String = when (type) {
     WakeupType.ALARM -> "定时唤醒"
     WakeupType.BOOT -> "开机恢复"
     WakeupType.UPDATE -> "更新恢复"
+    WakeupType.UNLOCK -> "解锁恢复"
     else -> "后台事件"
 }
 
