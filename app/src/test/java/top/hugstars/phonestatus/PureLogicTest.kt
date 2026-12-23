@@ -9,6 +9,8 @@ import top.hugstars.phonestatus.config.CollectItem
 import top.hugstars.phonestatus.config.ThemeMode
 import top.hugstars.phonestatus.data.formatByteCount
 import top.hugstars.phonestatus.data.formatProcessUptime
+import top.hugstars.phonestatus.collect.BatteryPowerEstimator
+import top.hugstars.phonestatus.config.QuietDayMode
 import top.hugstars.phonestatus.config.QuietRule
 import top.hugstars.phonestatus.net.StatusUploader
 import top.hugstars.phonestatus.net.UpdateChecker
@@ -92,6 +94,53 @@ class PureLogicTest {
         assertFalse(daytime.isActiveAt(localTime(Calendar.FRIDAY, 10)))
         assertFalse(daytime.copy(enabled = false).isActiveAt(localTime(Calendar.SATURDAY, 10)))
         assertFalse(daytime.copy(endMinute = 9 * 60).isActiveAt(localTime(Calendar.SATURDAY, 10)))
+    }
+
+    @Test
+    fun statutoryQuietModesWork() {
+        fun localTime(year: Int, month: Int, day: Int, hour: Int, minute: Int = 0): Long {
+            return Calendar.getInstance().apply {
+                set(year, month - 1, day, hour, minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+        val workdayRule = QuietRule(
+            enabled = true,
+            startMinute = 9 * 60,
+            endMinute = 18 * 60,
+            dayMode = QuietDayMode.STATUTORY_WORKDAY
+        )
+        assertFalse(workdayRule.isActiveAt(localTime(2026, 10, 1, 10)))
+        assertTrue(workdayRule.isActiveAt(localTime(2026, 9, 20, 10)))
+        assertTrue(workdayRule.isActiveAt(localTime(2027, 1, 31, 10)))
+        assertFalse(workdayRule.isActiveAt(localTime(2027, 6, 9, 10)))
+        val holidayRule = QuietRule(
+            enabled = true,
+            startMinute = 9 * 60,
+            endMinute = 18 * 60,
+            dayMode = QuietDayMode.STATUTORY_HOLIDAY
+        )
+        assertTrue(holidayRule.isActiveAt(localTime(2026, 10, 1, 10)))
+        assertFalse(holidayRule.isActiveAt(localTime(2026, 9, 20, 10)))
+        assertTrue(holidayRule.isActiveAt(localTime(2026, 4, 5, 10)))
+        val overnightHoliday = QuietRule(
+            enabled = true,
+            startMinute = 22 * 60,
+            endMinute = 8 * 60,
+            dayMode = QuietDayMode.STATUTORY_HOLIDAY
+        )
+        assertTrue(overnightHoliday.isActiveAt(localTime(2026, 10, 2, 7)))
+        assertFalse(overnightHoliday.isActiveAt(localTime(2026, 9, 21, 7)))
+    }
+
+    @Test
+    fun chargingPowerEstimationWorks() {
+        assertEquals(3000.0, BatteryPowerEstimator.normalizeCurrentMa(3_000_000), 0.0001)
+        assertEquals(1500.0, BatteryPowerEstimator.normalizeCurrentMa(1500), 0.0001)
+        assertEquals(13.2, BatteryPowerEstimator.estimatePowerW(3_000_000, 4400)!!, 0.01)
+        assertEquals(6.6, BatteryPowerEstimator.estimatePowerW(1500, 4400)!!, 0.01)
+        assertEquals(null, BatteryPowerEstimator.estimatePowerW(0, 4400))
+        assertEquals(null, BatteryPowerEstimator.estimatePowerW(3_000_000, 0))
     }
 
     @Test

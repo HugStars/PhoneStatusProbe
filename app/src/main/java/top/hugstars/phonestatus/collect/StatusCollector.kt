@@ -205,13 +205,25 @@ object StatusCollector {
         phone.put("plugged", info.plugged)
         if (info.temperature != null) phone.put("temperature", info.temperature)
         if (info.status != null) phone.put("batteryStatus", info.status)
+        if (info.charging) {
+            info.chargingPowerW?.let { phone.put("chargingPowerW", it) }
+            info.chargingCurrentMa?.let { phone.put("chargingCurrentMa", it) }
+            info.chargingVoltageMv?.let { phone.put("chargingVoltageMv", it) }
+        }
         val stateText = when {
             info.charging -> "充电中"
             info.status == BatteryManager.BATTERY_STATUS_FULL -> "已充满"
             else -> "未充电"
         }
-        val tempText = info.temperature?.let { String.format(java.util.Locale.US, " · %.1f°C", it) } ?: ""
-        previews[CollectItem.PHONE_BATTERY] = "${info.level}% · $stateText$tempText"
+        val powerText = if (info.charging) {
+            info.chargingPowerW?.let { String.format(java.util.Locale.US, " · %.1fW", it) } ?: ""
+        } else {
+            ""
+        }
+        val tempText = info.temperature?.let {
+            String.format(java.util.Locale.US, " · %.1f°C", it)
+        } ?: ""
+        previews[CollectItem.PHONE_BATTERY] = "${info.level}% · $stateText$powerText$tempText"
     }
 
     /**
@@ -223,6 +235,7 @@ object StatusCollector {
         var status: Int? = null
         var plugged = 0
         var temperature: Double? = null
+        var voltageMv: Int? = null
         runCatching {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -239,10 +252,26 @@ object StatusCollector {
                 plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
                 val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
                 if (rawTemp != Int.MIN_VALUE) temperature = rawTemp / 10.0
+                val rawVoltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+                if (rawVoltage > 0) voltageMv = rawVoltage
             }
         }
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             (status == null && manager?.isCharging == true)
+        val rawCurrent = runCatching {
+            manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        }.getOrNull()?.takeIf { it != Int.MIN_VALUE && it != 0 }
+        val chargingCurrentMa = if (charging) {
+            rawCurrent?.let { BatteryPowerEstimator.normalizeCurrentMa(it) }
+                ?.takeIf { it > 0.0 }
+        } else {
+            null
+        }
+        val chargingPowerW = if (charging && rawCurrent != null) {
+            BatteryPowerEstimator.estimatePowerW(rawCurrent, voltageMv ?: 0)
+        } else {
+            null
+        }
         val pluggedName = when (plugged) {
             BatteryManager.BATTERY_PLUGGED_AC -> "ac"
             BatteryManager.BATTERY_PLUGGED_USB -> "usb"
@@ -254,7 +283,10 @@ object StatusCollector {
             charging = charging,
             plugged = pluggedName,
             temperature = temperature,
-            status = status
+            status = status,
+            chargingPowerW = chargingPowerW,
+            chargingCurrentMa = chargingCurrentMa,
+            chargingVoltageMv = if (charging) voltageMv else null
         )
     }
 
@@ -263,7 +295,10 @@ object StatusCollector {
         val charging: Boolean,
         val plugged: String,
         val temperature: Double?,
-        val status: Int?
+        val status: Int?,
+        val chargingPowerW: Double? = null,
+        val chargingCurrentMa: Double? = null,
+        val chargingVoltageMv: Int? = null
     )
 
     /**

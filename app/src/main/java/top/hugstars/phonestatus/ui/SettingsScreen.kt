@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +74,7 @@ fun SettingsScreen(
     config: AppConfig,
     permissions: PermissionState,
     updateState: UpdateState,
+    listState: LazyListState,
     focusPermission: String?,
     onFocusPermissionConsumed: () -> Unit,
     onSaveUploadSettings: (endpoint: String, interval: String, timeout: String, source: String) -> String?,
@@ -97,7 +98,6 @@ fun SettingsScreen(
     onRequestIgnoreBatteryOptimization: () -> Unit
 ) {
     var confirmHideLauncherIcon by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
     LaunchedEffect(focusPermission) {
         if (!focusPermission.isNullOrBlank()) {
             delay(180L)

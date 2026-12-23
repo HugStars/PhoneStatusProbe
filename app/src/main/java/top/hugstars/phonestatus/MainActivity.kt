@@ -26,6 +26,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -116,6 +117,7 @@ class MainActivity : ComponentActivity() {
             var showQuietHours by rememberSaveable { mutableStateOf(false) }
             var settingsFocus by remember { mutableStateOf<String?>(null) }
             var selectedLog by remember { mutableStateOf<UploadLog?>(null) }
+            val settingsListState = rememberLazyListState()
             val washBackdrop = remember { WashBackdropState() }
             val context = LocalContext.current
             val darkTheme = when (config.themeMode) {
@@ -138,6 +140,23 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(config.hideFromRecents) {
                 applyHideFromRecents(config.hideFromRecents)
+            }
+
+            LaunchedEffect(config.quietConfig) {
+                if (!config.quietConfig.hasEnabledRule) return@LaunchedEffect
+                var lastBlocked = CollectItem.values().map {
+                    config.quietConfig.isItemBlocked(it, System.currentTimeMillis())
+                }
+                while (true) {
+                    delay(15_000L)
+                    val currentBlocked = CollectItem.values().map {
+                        config.quietConfig.isItemBlocked(it, System.currentTimeMillis())
+                    }
+                    if (currentBlocked != lastBlocked) {
+                        lastBlocked = currentBlocked
+                        vm.refreshPreview()
+                    }
+                }
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -502,6 +521,7 @@ class MainActivity : ComponentActivity() {
                                                 config = config,
                                                 permissions = permissions,
                                                 updateState = updateState,
+                                                listState = settingsListState,
                                                 focusPermission = settingsFocus,
                                                 onFocusPermissionConsumed = { settingsFocus = null },
                                                 onSaveUploadSettings = vm::saveUploadSettings,

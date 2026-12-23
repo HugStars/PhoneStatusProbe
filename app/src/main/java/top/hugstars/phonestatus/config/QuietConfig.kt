@@ -1,20 +1,46 @@
 package top.hugstars.phonestatus.config
 
 import org.json.JSONObject
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** 静默规则的日期判断模式 */
+enum class QuietDayMode(val key: String, val label: String) {
+    /** 按周掩码（周一至周日自由选择） */
+    WEEK("week", "按周几"),
+
+    /** 按内置法定工作日 / 调休日历 */
+    STATUTORY_WORKDAY("workday", "法定工作日"),
+
+    /** 按内置法定休息日 / 调休日历 */
+    STATUTORY_HOLIDAY("holiday", "法定节假日");
+
+    companion object {
+        /**
+         * 从持久化键解析日期模式
+         * @param key 持久化键
+         * @returns 日期模式，未知值回退为按周几
+         */
+        fun fromKey(key: String?): QuietDayMode =
+            values().firstOrNull { it.key == key } ?: WEEK
+    }
+}
 
 /**
  * 单条采集静默规则
  * @property enabled 是否启用
  * @property startMinute 开始分钟（当天 0..1439）
  * @property endMinute 结束分钟（当天 0..1439，早于开始分钟表示跨午夜）
- * @property daysMask 周掩码，bit0=周一 … bit6=周日
+ * @property daysMask 周掩码，bit0=周一 … bit6=周日（仅按周几模式使用）
+ * @property dayMode 日期判断模式：按周几 / 法定工作日 / 法定节假日
  */
 data class QuietRule(
     val enabled: Boolean = false,
     val startMinute: Int = 22 * 60,
     val endMinute: Int = 8 * 60,
-    val daysMask: Int = ALL_DAYS
+    val daysMask: Int = ALL_DAYS,
+    val dayMode: QuietDayMode = QuietDayMode.WEEK
 ) {
     /**
      * 判断指定时间是否处于静默区间内（支持跨午夜）
@@ -23,20 +49,27 @@ data class QuietRule(
      */
     fun isActiveAt(timestamp: Long): Boolean {
         if (!enabled || startMinute == endMinute) return false
-        val calendar = Calendar.getInstance().apply { timeInMillis = timestamp }
-        val dayIndex = (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-        val daySelected = daysMask and (1 shl dayIndex) != 0
+        val dateTime = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+        val date = dateTime.toLocalDate()
+        val minute = dateTime.hour * 60 + dateTime.minute
         return when {
             startMinute < endMinute ->
-                daySelected && minute >= startMinute && minute < endMinute
-            minute >= startMinute -> daySelected
-            minute < endMinute -> {
-                val previousDay = (dayIndex + 6) % 7
-                daysMask and (1 shl previousDay) != 0
-            }
+                minute >= startMinute && minute < endMinute && dayMatches(date)
+            minute >= startMinute -> dayMatches(date)
+            minute < endMinute -> dayMatches(date.minusDays(1))
             else -> false
         }
+    }
+
+    /**
+     * 判断日期是否符合当前日期模式
+     * @param date 日期
+     * @returns 是否命中
+     */
+    private fun dayMatches(date: LocalDate): Boolean = when (dayMode) {
+        QuietDayMode.WEEK -> daysMask and (1 shl (date.dayOfWeek.value - 1)) != 0
+        QuietDayMode.STATUTORY_WORKDAY -> ChineseWorkCalendar.isWorkday(date)
+        QuietDayMode.STATUTORY_HOLIDAY -> ChineseWorkCalendar.isRestDay(date)
     }
 
     /**
@@ -148,7 +181,8 @@ data class QuietConfig(
             enabled = obj.optBoolean("enabled", false),
             startMinute = obj.optInt("startMinute", 22 * 60),
             endMinute = obj.optInt("endMinute", 8 * 60),
-            daysMask = obj.optInt("daysMask", QuietRule.ALL_DAYS)
+            daysMask = obj.optInt("daysMask", QuietRule.ALL_DAYS),
+            dayMode = QuietDayMode.fromKey(obj.optString("dayMode", QuietDayMode.WEEK.key))
         )
     }
 }
@@ -162,4 +196,5 @@ private fun QuietRule.toJson(): JSONObject = JSONObject().apply {
     put("startMinute", startMinute)
     put("endMinute", endMinute)
     put("daysMask", daysMask)
+    put("dayMode", dayMode.key)
 }
