@@ -6,11 +6,8 @@
 
 PhoneStatusProbe 是一个轻量的 Android 状态采集与上传应用：按需读取本机状态，只上传已开启的采集项，并发送到你自行配置的上传接口。
 
-- 源码仓库：<https://github.com/HugStars/PhoneStatusProbe>
-- 最新版下载：<https://worker.hugstars.top/file/phonestatus/latest>
-- 指定版本示例：<https://worker.hugstars.top/file/PhoneStatusProbe-v1.0.0.apk>
+- 项目官网：<https://phonestatus.hugstars.top>
 - GitHub Releases：<https://github.com/HugStars/PhoneStatusProbe/releases>
-- 更新检查接口：<https://worker.hugstars.top/api/phonestatus/update>
 
 默认不依赖云端服务，不集成广告、统计或推送 SDK，不使用 Root，仅支持 Android 10+（arm64）。
 
@@ -24,7 +21,6 @@ PhoneStatusProbe 是一个轻量的 Android 状态采集与上传应用：按需
 - **后台稳定性**：开机/应用更新/回到前台/解锁时自动检查并补建闹钟；支持精确闹钟、电池优化引导、自启动管理跳转。
 - **权限中心**：按采集项引导授权精确位置、后台定位、电话状态、蓝牙连接、通知使用权、精确闹钟、忽略电池优化和自启动状态。
 - **日志与运行信息**：上传日志、成功/失败统计、请求/响应详情；运行信息页展示内存、存储、下次唤醒和最近 30 条唤醒记录，每秒自动刷新资源占用。
-- **版本更新检测**：设置 → 关于 → 刷新按钮检查更新，支持接口返回 JSON、GitHub Releases API 或纯文本版本号。
 - **界面与快捷入口**：WashUI 风格 Compose UI，亮色/暗色/跟随系统主题；支持隐藏桌面图标、隐藏最近任务及快捷设置磁贴入口。
 - **小体积**：无 XML 布局、无 PNG 图标、无 GMS、无第三方网络库，使用 R8 与资源压缩，仅 arm64。
 
@@ -114,21 +110,6 @@ PhoneStatusProbe 是一个轻量的 Android 状态采集与上传应用：按需
 - 充电中 `phone` 额外包含 `chargingPowerW`、`chargingCurrentMa`、`chargingVoltageMv`。
 - 与 HugStars Worker `/api/status_callback` 配合时，可用 `/api/my_status` 统一读取状态；Worker 不直接暴露定位等敏感字段。
 
-## 版本更新检测
-
-更新检查地址已配置在 `config/UpdateConfig.kt`：
-
-```kotlin
-object UpdateConfig {
-    const val UPDATE_CHECK_URL = "https://worker.hugstars.top/api/phonestatus/update"
-    const val UPDATE_DOWNLOAD_URL = "" // 留空时使用接口返回的下载地址
-}
-```
-
-- App 以 `GET` 请求更新接口（10 秒超时），按数字版本号比较；发现新版本后在系统浏览器打开下载地址。
-- 固定下载地址 `UPDATE_DOWNLOAD_URL` 非空时优先于接口返回的地址。
-- 接口响应支持自定义 JSON、`data` / `release` / `latest` 包裹、GitHub Releases API 与纯文本版本号；常用字段为 `version`、`downloadUrl`、`notes`。
-
 ## 后台运行说明
 
 - 自动采集通过 `AlarmManager` 调度；有精确闹钟权限时使用 `setExactAndAllowWhileIdle`，否则退回 `setAndAllowWhileIdle`，Doze 下可能延后。
@@ -176,7 +157,7 @@ app/src/main/java/top/hugstars/phonestatus/
 ├── config/                     # 配置模型、静默规则、工作日历、更新配置
 ├── collect/                    # 7 类采集器、权限检查、电量估算
 ├── data/                       # 上传日志、运行信息、唤醒记录持久化
-├── net/                        # HTTP 上传、版本更新检测
+├── net/                        # HTTP 上传
 ├── work/                       # AlarmManager 调度、锁屏门控、广播接收器
 └── ui/                         # WashUI 主题、组件与各页面
 ```
